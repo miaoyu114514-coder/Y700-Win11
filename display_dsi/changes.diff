@@ -1,0 +1,28 @@
+--- Original.xml
++++ Wake-r1.xml
+@@ -23,7 +23,9 @@
+ <DSITimingTASureValue>0x00</DSITimingTASureValue>
+ <DSITimingCLKPreValue>0x00</DSITimingCLKPreValue>
+ <DSITimingCLKPostValue>0x00</DSITimingCLKPostValue>
++<DSITransferRetryCntr>2</DSITransferRetryCntr>
+ <DSIInitSequence>
++ FD 03
+  39 FF 20
+  39 FB 01
+  39 30 50
+@@ -62,8 +64,14 @@
+  39 B2 91 80
+  39 B3 40
+  05 11
+- FF 69
++ FF 78
+  05 29
+  FF 28
+ </DSIInitSequence>
++<DSITermSequence>
++ 05 28
++ FF 14
++ 05 10
++ FF 50
++</DSITermSequence>
+ <DisplayResetInfo>0 3000 1000 10000 0</DisplayResetInfo>

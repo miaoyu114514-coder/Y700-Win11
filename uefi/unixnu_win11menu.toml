@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+version = 1
+
+[boot]
+default = "macos"
+timeout = 10
+fallback_timeout = 15
+connect_all = true
+
+[ui]
+title = "Lenovo Legion Y700 Gen 4"
+console = "graphics"
+layout = "auto"
+scale = 4
+
+[[entry]]
+id = "macos"
+title = "macOS"
+type = "xnu"
+path = "/EFI/DARWIN/BOOT.BIN"
+
+[[entry]]
+id = "windows"
+title = "Win11"
+type = "efi"
+path = "/EFI/AuxOS/AuxWin11.efi"
+
+[[entry]]
+id = "auxos"
+title = "AuxiliaryOS"
+type = "efi"
+path = "/EFI/AuxOS/AuxLaunch.efi"
+
+[[entry]]
+id = "android"
+title = "Android"
+type = "action"
+action = "android"
+
+[[entry]]
+id = "reset"
+title = "Restart"
+type = "action"
+action = "reset"
+
+[[entry]]
+id = "fastboot"
+title = "Fastboot"
+type = "action"
+action = "fastboot"

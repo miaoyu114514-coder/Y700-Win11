@@ -1,0 +1,56 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Bluetooth
+ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider=%Maker%
+CatalogFile=Y700Bt.cat
+DriverVer=12/25/2026,0.1.0.3
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Devices,NTarm64.10.0...26100
+
+[Devices.NTarm64.10.0...26100]
+%Desc%=Y700Bt_Dev,ROOT\Y700BT
+
+[SourceDisksNames]
+1=%Desc%
+
+[SourceDisksFiles]
+Y700Bt.sys=1
+
+[DestinationDirs]
+Y700Bt.CopyFiles=13
+
+[Y700Bt.CopyFiles]
+Y700Bt.sys
+
+[Y700Bt_Dev.NT]
+Include=bth.inf
+Needs=BthMini.NT
+CopyFiles=Y700Bt.CopyFiles
+
+[Y700Bt_Dev.NT.HW]
+Include=bth.inf
+Needs=BthMini.NT.HW
+AddReg=Y700Bt_Dev.NT.HW.AddReg
+
+[Y700Bt_Dev.NT.HW.AddReg]
+HKR,,"LowerFilters",0x00010000,"Y700Bt"
+
+[Y700Bt_Dev.NT.Services]
+Include=bth.inf
+Needs=BthMini.NT.Services
+AddService=Y700Bt,,Y700Bt_Service_Inst
+
+[Y700Bt_Service_Inst]
+DisplayName=%SvcDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\Y700Bt.sys
+
+[Strings]
+Maker="Y700 Community Test"
+Desc="Y700 TB322FU WCN7860 Bluetooth 5.4"
+SvcDesc="Y700 TB322FU WCN7860 Bluetooth HCI Transport"

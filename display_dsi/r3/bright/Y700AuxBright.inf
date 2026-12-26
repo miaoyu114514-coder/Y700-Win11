@@ -1,0 +1,50 @@
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+DriverVer   = 12/26/2026,1.0.0.3
+CatalogFile = y700auxbright.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+Y700AuxBright.sys = 1
+
+[Manufacturer]
+%Provider% = Y700Models,NTARM64.10.0...19041
+
+[Y700Models.NTARM64.10.0...19041]
+%DeviceDesc% = Y700AuxBright_Install, ROOT\Y700BRIGHT
+
+[Y700AuxBright_Install.NT]
+CopyFiles = Y700AuxBright_CopyFiles
+
+[Y700AuxBright_CopyFiles]
+Y700AuxBright.sys
+
+[Y700AuxBright_Install.NT.Services]
+AddService = Y700AuxBright, 0x00000002, Y700AuxBright_Service
+
+[Y700AuxBright_Service]
+DisplayName    = %DeviceDesc%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %13%\Y700AuxBright.sys
+
+[Y700AuxBright_Install.NT.Wdf]
+KmdfService = Y700AuxBright, Y700AuxBright_Wdf
+
+[Y700AuxBright_Wdf]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+Provider   = "Y700 AuxOS Project"
+DiskName   = "Y700 TB322FU AW99706A Brightness Driver Disk"
+DeviceDesc = "Y700 TB322FU AW99706A Screen Brightness Bridge"

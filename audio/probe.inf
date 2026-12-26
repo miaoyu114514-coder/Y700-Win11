@@ -1,0 +1,44 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%Maker%
+CatalogFile=Y700Speaker.cat
+DriverVer=12/24/2026,0.1.0.1
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Devices,NTarm64.10.0...26100
+
+[Devices.NTarm64.10.0...26100]
+%Desc%=Board,ROOT\Y700AUDIO
+
+[SourceDisksNames]
+1=%Desc%
+[SourceDisksFiles]
+Y700Speaker.sys=1
+[DestinationDirs]
+Files=13
+
+[Board.NT]
+CopyFiles=Files
+[Files]
+Y700Speaker.sys
+
+[Board.NT.Services]
+AddService=Y700Speaker,0x00000002,Service
+[Service]
+DisplayName=%Desc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\Y700Speaker.sys
+
+[Board.NT.Wdf]
+KmdfService=Y700Speaker,Framework
+[Framework]
+KmdfLibraryVersion=1.33
+
+[Strings]
+Maker="Y700 Community Test"
+Desc="Y700 TB322FU AW88461 Stereo ID Check"

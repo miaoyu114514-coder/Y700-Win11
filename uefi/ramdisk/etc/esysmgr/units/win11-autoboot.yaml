@@ -1,0 +1,20 @@
+name: win11-autoboot
+type: service
+description: Auto-boot Windows 11 from sda17
+wanted-by:
+  - user
+after:
+  - system
+  - bootmgrd
+before:
+  - desktop-session
+requires:
+  - bootmgrd
+restart:
+  mode: none
+service:
+  mode: once
+  console: log
+  actions:
+    start:
+      command: /bin/sh /etc/win11-autoboot.sh

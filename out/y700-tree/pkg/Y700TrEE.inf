@@ -1,0 +1,44 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=SYSTEM
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%Mfg%
+DriverVer = 12/24/2026,5392.042.0.5
+CatalogFile=Y700TrEE.cat
+PnpLockDown = 1
+
+[DestinationDirs]
+Y700TrEE.Copy = 13
+
+[Manufacturer]
+%Mfg%=Standard,NTARM64.10.0...16299
+
+[Standard.NTARM64.10.0...16299]
+%Y700TrEE.DeviceDesc%=Y700TrEE_Inst, ACPI\VEN_QCOM&DEV_F10D&SUBSYS_QCOM0000
+
+[Y700TrEE_Inst.NT]
+CopyFiles=Y700TrEE.Copy
+
+[Y700TrEE.Copy]
+Y700TrEE.sys
+
+[Y700TrEE_Inst.NT.Services]
+AddService = Y700TrEE, 0x00000002, Y700TrEE_Service
+
+[Y700TrEE_Service]
+DisplayName    = %Y700TrEE.DeviceDesc%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %13%\Y700TrEE.sys
+LoadOrderGroup = Extended Base
+
+[SourceDisksNames]
+1 = "Y700TrEE Disk #1",,,""
+
+[SourceDisksFiles]
+Y700TrEE.sys = 1,,
+
+[Strings]
+Mfg = "Y700 AuxOS Port"
+Y700TrEE.DeviceDesc = "Y700 Gen 4 Clean SM8750 TrEE / PassThrough Driver"

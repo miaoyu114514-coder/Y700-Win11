@@ -1,0 +1,75 @@
+<DSIFlags>0x2</DSIFlags>
+<DSILanes>3</DSILanes>
+<DSIDSCEnable>True</DSIDSCEnable>
+<DSIDSCMajorVersion>1</DSIDSCMajorVersion>
+<DSIDSCMinorVersion>2</DSIDSCMinorVersion>
+<DSIDSCScrVersion>0</DSIDSCScrVersion>
+<DSIDSCProfileID>0x8</DSIDSCProfileID>
+<DSIDSCSliceWidth>476</DSIDSCSliceWidth>
+<DSIDSCSliceHeight>20</DSIDSCSliceHeight>
+<DSIDSCSlicePerPacket>2</DSIDSCSlicePerPacket>
+<DSIRefreshRate>0x780000</DSIRefreshRate>
+<DSIAVRSupported>False</DSIAVRSupported>
+<DSITimingCLKZeroValue>0x00</DSITimingCLKZeroValue>
+<DSITimingCLKPrepareValue>0x00</DSITimingCLKPrepareValue>
+<DSITimingCLKTrailValue>0x00</DSITimingCLKTrailValue>
+<DSITimingHSExitValue>0x23</DSITimingHSExitValue>
+<DSITimingHSZeroValue>0x23</DSITimingHSZeroValue>
+<DSITimingHSPrepareValue>0x08</DSITimingHSPrepareValue>
+<DSITimingHSTrailValue>0x19</DSITimingHSTrailValue>
+<DSITimingHSRequestValue>0x08</DSITimingHSRequestValue>
+<DSITimingTAGoValue>0x02</DSITimingTAGoValue>
+<DSITimingTAGetValue>0x04</DSITimingTAGetValue>
+<DSITimingTASureValue>0x00</DSITimingTASureValue>
+<DSITimingCLKPreValue>0x00</DSITimingCLKPreValue>
+<DSITimingCLKPostValue>0x00</DSITimingCLKPostValue>
+<DSILP11AtInit>1</DSILP11AtInit>
+<DSIInitMasterTime>12</DSIInitMasterTime>
+<DSIInitSequence>
+ 39 FF 20
+ 39 FB 01
+ 39 30 50
+ 39 FF 23
+ 39 FB 01
+ 39 89 A4
+ 39 FF 26
+ 39 FB 01
+ 39 CD 8F A9 00
+ 39 CE 8C A9 00
+ 39 FF 27
+ 39 FB 01
+ 39 79 22
+ 39 D0 31
+ 39 D1 08 08
+ 39 D2 08
+ 39 FF D0
+ 39 FB 01
+ 39 00 31
+ 39 09 EE
+ 39 1C 77
+ 39 1D 07
+ 39 FF E0
+ 39 FB 01
+ 39 BB 00
+ 39 FF F0
+ 39 FB 01
+ 39 E6 02
+ 39 FF 10
+ 39 FB 01
+ 39 3B 03 4E 1A 04 04 01 80 36 36
+ 39 60 00
+ 39 90 03 00
+ 39 91 AB A8 00 14 D2 00 00 00 01 B9 00 06 05 7A 05 B8
+ 39 92 10 E0
+ 39 B2 91 80
+ 39 B3 40
+ 05 11
+ FF 69
+ 05 29
+ FF 28
+</DSIInitSequence>
+<DSITermSequence>
+ 05 28
+ FF 64
+</DSITermSequence>
+<DisplayResetInfo>0 3000 1000 10000 0</DisplayResetInfo>

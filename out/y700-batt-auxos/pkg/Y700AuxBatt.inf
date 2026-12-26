@@ -1,0 +1,53 @@
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Battery
+ClassGuid   = {72631e54-78a4-11d0-bcf7-00aa00b7b32a}
+Provider    = %ProviderName%
+CatalogFile = y700auxbatt.cat
+DriverVer   = 12/25/2026,1.0.0.14
+PnpLockdown = 1
+
+[DestinationDirs]
+Drivers_Dir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+Y700AuxBatt.sys = 1,,
+
+[Manufacturer]
+%ProviderName% = Standard,NTARM64.10.0...26100
+
+[Standard.NTARM64.10.0...26100]
+%DeviceDesc% = Y700AuxBatt_Device, ROOT\Y700BATTERY
+
+[Y700AuxBatt_Device.NT]
+Include   = battery.inf
+Needs     = Battery_Inst
+CopyFiles = Drivers_Dir
+
+[Drivers_Dir]
+Y700AuxBatt.sys
+
+[Y700AuxBatt_Device.NT.Services]
+AddService = Y700AuxBatt, 0x00000002, Y700AuxBatt_Service_Inst
+
+[Y700AuxBatt_Service_Inst]
+DisplayName    = %SvcDesc%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %13%\Y700AuxBatt.sys
+
+[Y700AuxBatt_Device.NT.Wdf]
+KmdfService = Y700AuxBatt, Y700AuxBatt_wdfsect
+
+[Y700AuxBatt_wdfsect]
+KmdfLibraryVersion = 1.33
+
+[Strings]
+ProviderName = "Y700 AuxOS Project"
+DiskName     = "Y700 AuxOS ADSP Battery & Buck Charger Disk"
+DeviceDesc   = "Lenovo Y700 Gen 4 Battery & USB Charger (ADSP GLink)"
+SvcDesc      = "Lenovo Y700 Gen 4 Battery & USB Charger Service"

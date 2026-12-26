@@ -1,0 +1,12 @@
+--- Wake-r2.xml
++++ Wake-r3.xml
+@@ -68,8 +68,6 @@
+ </DSIInitSequence>
+ <DSITermSequence>
+  05 28
+- FF 14
+- 05 10
+- FF 50
++ FF 64
+ </DSITermSequence>
+ <DisplayResetInfo>0 3000 1000 10000 0</DisplayResetInfo>

@@ -1,0 +1,46 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Battery
+ClassGuid={72631e54-78a4-11d0-bcf7-00aa00b7b32a}
+Provider=%Maker%
+CatalogFile=Y700Battery.cat
+DriverVer=12/23/2026,0.1.0.1
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Devices,NTarm64.10.0...26100
+
+[Devices.NTarm64.10.0...26100]
+%Desc%=Board,ACPI\YLEN7004
+
+[SourceDisksNames]
+1=%Desc%
+[SourceDisksFiles]
+Y700Battery.sys=1
+[DestinationDirs]
+Files=13
+
+[Board.NT]
+Include=battery.inf
+Needs=Battery_Inst
+CopyFiles=Files
+[Files]
+Y700Battery.sys
+
+[Board.NT.Services]
+AddService=Y700Battery,0x00000002,Service
+[Service]
+DisplayName=%Desc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\Y700Battery.sys
+
+[Board.NT.Wdf]
+KmdfService=Y700Battery,Framework
+[Framework]
+KmdfLibraryVersion=1.33
+
+[Strings]
+Maker="Y700 Community Test"
+Desc="Y700 TB322FU ADSP Battery"

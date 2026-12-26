@@ -1,0 +1,11 @@
+--- Wake-r3.xml
++++ Wake-r4.xml
+@@ -23,6 +23,8 @@
+ <DSITimingTASureValue>0x00</DSITimingTASureValue>
+ <DSITimingCLKPreValue>0x00</DSITimingCLKPreValue>
+ <DSITimingCLKPostValue>0x00</DSITimingCLKPostValue>
++<DSILP11AtInit>1</DSILP11AtInit>
++<DSIInitMasterTime>12</DSIInitMasterTime>
+ <DSIInitSequence>
+  39 FF 20
+  39 FB 01

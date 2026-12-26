@@ -1,0 +1,51 @@
+; SPDX-License-Identifier: BSD-2-Clause-Patent
+; UEFI GOP Internal Display-Only Driver (KMDOD) with Native Backlight Brightness
+; Target: Lenovo Legion Y700 Gen 4 (TB322FU / SM8750 / Windows 11 ARM64)
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Display
+ClassGUID   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+CatalogFile = Y700Display.cat
+DriverVer   = 12/24/2026,1.0.0.11
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,
+
+[SourceDisksFiles]
+Y700Display.sys = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTARM64.10.0...16299
+
+[Standard.NTARM64.10.0...16299]
+%DeviceDesc% = Y700Display_Inst, ROOT\Y700DISPLAY
+
+[Y700Display_Inst]
+FeatureScore = F9
+CopyFiles    = Y700Display_Files
+
+[Y700Display_Files]
+Y700Display.sys
+
+[Y700Display_Inst.Services]
+AddService = Y700Display, 0x00000002, Y700Display_Service_Inst
+
+[Y700Display_Service_Inst]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 0 ; SERVICE_ERROR_IGNORE
+ServiceBinary = %13%\Y700Display.sys
+
+[Strings]
+ProviderName     = "Y700 WOA Project"
+ManufacturerName = "Lenovo Y700 Gen 4 WOA"
+DiskName         = "Y700 Display Driver Disk"
+DeviceDesc       = "Lenovo Legion Y700 Gen 4 Internal Display (GOP)"
+ServiceDesc      = "Y700 Gen 4 Internal Display KMDOD"
