@@ -2,6 +2,8 @@
 
 联想拯救者 Y700 四代 **TB322FU / elden / SM8750** 的 Windows 驱动和 AuxiliaryOS UEFI 启动适配。当前快照使用 DP 版 AuxiliaryOS、Adreno 830 32.0.141.401 和 1904 × 3040 内屏。
 
+**AuxiliaryOS 上游项目** · [BigfootACA/AuxiliaryOS](https://github.com/BigfootACA/AuxiliaryOS)。本仓库提供适用于 Y700 四代的启动器、设备树和 Windows 驱动。
+
 **[下载驱动和 UEFI](https://github.com/miaoyu114514-coder/Y700-Win11/releases/tag/auxos-dp-20261226)** · [SHA-256 校验值](SHA256SUMS.txt) · [启动文件与构建](uefi/README.md) · [源码构建说明](BUILD.md)
 
 > [!WARNING]

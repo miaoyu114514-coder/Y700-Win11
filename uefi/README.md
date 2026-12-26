@@ -1,5 +1,7 @@
 # AuxiliaryOS DP 启动文件
 
+本启动适配基于上游项目 [BigfootACA/AuxiliaryOS](https://github.com/BigfootACA/AuxiliaryOS)。Y700 四代的 UEFI 启动器、板级设备树和 Windows 自动启动配置见本目录。
+
 目标环境是已能加载 ARM64 EFI 应用的 Y700 Gen 4。发布包里的 `EFI/AuxOS/` 对应 ESP 的同名目录。不要把任一 EFI 文件或 ZIP 写入 boot 分区。此包不提供分区工具、底层 UEFI 固件或 Windows 安装介质。
 
 | 入口 | 行为 |
