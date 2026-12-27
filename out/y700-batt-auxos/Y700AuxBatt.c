@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 /*
- * Y700AuxBatt.sys (v1.0.0.8) - Native Windows 11 ARM64 Battery, Fast-Charger
+ * Y700AuxBatt.sys (v1.0.0.17) - Native Windows 11 ARM64 Battery, Fast-Charger
  * & Dual USB-C UCSI/GPIO29 Auto-Mux Driver for Lenovo Legion Y700 Gen 4
  * (TB322FU / elden, SM8750, AuxiliaryOS).
  *
@@ -201,16 +201,24 @@ _Static_assert(sizeof(GLINK_API_INTERFACE) == 0xC0, "GLINK_API_INTERFACE size");
 /* Lenovo TB322FU Dual USB-C Data Mux: TLMM GPIO 29 (0x0F100000 + 29 * 0x1000)
  * LOW (0) = C1 (long edge, connector 1); HIGH (1) = C2 (short edge, connector 2) */
 #define Y700_TLMM_GPIO29_PA 0x0F11D000ULL
-/* Lenovo TB322FU C1 (Long Edge) DP AUX Switch FSA4480 @ I2C 0x43 on qupv3_se5 (TLMM GPIO 52 SDA / 53 SCL) */
-#define Y700_TLMM_GPIO52_PA 0x0F134000ULL
-#define Y700_TLMM_GPIO53_PA 0x0F135000ULL
-#define Y700_FSA4480_ADDR   0x43u
-/* SM8750 USB3/DP QMP Combo PHY, GCC USB30 Clocks & QSCRATCH */
+/* Lenovo TB322FU C1 (Long Edge) DP AUX Switch FSA4480 @ I2C 0x43 & Shared NXP PTN3222 eUSB2 Repeater @ I2C 0x4F
+ * on qupv3_se5 (TLMM GPIO 52 SDA / 53 SCL) */
+#define Y700_TLMM_GPIO52_PA   0x0F134000ULL
+#define Y700_TLMM_GPIO53_PA   0x0F135000ULL
+#define Y700_FSA4480_SUB_ADDR 0x42u
+#define Y700_FSA4480_ADDR     0x43u
+#define Y700_PTN3222_ADDR     0x4Fu
+/* SM8750 USB3/DP QMP Combo PHY, M31 eUSB2 HS PHY, TCSR RefClk, GCC USB Clocks, DWC3 Core & QSCRATCH */
+#define Y700_GCC_QUSB2_PA   0x00112000ULL
 #define Y700_GCC_USB30_PA   0x00139000ULL
+#define Y700_M31_PHY_PA     0x088E3000ULL
 #define Y700_QMP_PHY_PA     0x088E8000ULL
 #define Y700_QMP_PHY_SIZE   0x4000u
+#define Y700_DWC3_CORE_PA   0x0A600000ULL
+#define Y700_DWC3_CORE_SIZE 0x10000u
 #define Y700_QSCRATCH_DP_PA 0x0A6F8800ULL
 #define Y700_QSCRATCH_SIZE  0x400u
+#define Y700_TCSR_USB2_PA   0x0F206000ULL
 
 enum {
     UcsiIdle = 0,
@@ -293,7 +301,7 @@ static const struct {
     [FldHqCpMaster]     = { PBM_OP_HQ_GET,   5, FLG_SLOW },
     [FldHqCpSlave]      = { PBM_OP_HQ_GET,   6, FLG_SLOW },
     [FldHqIbusTotal]    = { PBM_OP_HQ_GET,  48, 0 },
-    [FldHqChgEn]        = { PBM_OP_HQ_GET,  49, 0 },
+    [FldHqChgEn]        = { PBM_OP_HQ_GET,  28, 0 }, /* cached CHARGING_ENABLE: 1 = charge, 0 = bypass */
     [FldHqInputSuspend] = { PBM_OP_HQ_GET,  27, 0 }, /* cached INPUT_SUSPEND: 0 = active */
 };
 
@@ -421,9 +429,56 @@ typedef struct {
     WDFSPINLOCK         dpLock;
     volatile ULONG     *gpio52;
     volatile ULONG     *gpio53;
+    volatile ULONG     *gccQusb2;
     volatile ULONG     *gccUsb;
+    volatile ULONG     *m31Phy;
+    volatile ULONG     *tcsrUsb2;
     volatile ULONG     *qmpPhy;
     volatile ULONG     *qsDp;
+    volatile ULONG     *dwc3;
+
+    /* v1.0.0.15+: NXP PTN3222 @ 0x4F eUSB2 Repeater + SM8750 DWC3 Host Quirks */
+    uint8_t             eusbPtnOk;
+    uint8_t             eusbPtnMode;      /* 0 = auto (0x00), 1 = manual eusbPtnManual02 */
+    uint8_t             eusbPtnManual02;
+    uint8_t             eusbPtn02;
+    uint8_t             eusbPtn08;
+    uint8_t             eusbPtn0A;
+    uint8_t             eusbPtn0F;
+    uint8_t             eusbPtn10;
+    uint8_t             dwc3HostOk;
+    uint32_t            eusbTunes;
+    uint32_t            dwc3HostTunes;
+    uint32_t            dwc3Portsc1;
+    uint32_t            dwc3Portsc2;
+    uint32_t            dwc3Guctl1;
+    uint32_t            dwc3Guctl3;
+    uint32_t            dwc3D010;
+
+    /* v1.0.0.16+: SM8750 M31 eUSB2 HS PHY (0x088E3000) + TCSR_USB2_CLKREF (0x0F206008) */
+    uint8_t             m31Ok;
+    uint8_t             m31Mode;          /* 0 = Android RMW, 1 = UEFI 0x6B */
+    uint8_t             tcsrUsb2En;
+    uint8_t             qusb2Bcr;
+    uint32_t            m31Inits;
+    uint32_t            m31R3c;
+    uint32_t            m31R50;
+    uint32_t            m31R54;
+    uint32_t            m31R64;
+    uint32_t            m31RB8;
+    uint32_t            m31R17c;
+    uint32_t            m31R00;
+    uint8_t             dpFsaFn12;
+    uint8_t             dpFsaSt07;
+    uint8_t             dwc3LpmMode;      /* 0 = Lenovo dis-sending-cm-l1-quirk, 1 = nolpm, 2 = susphy, 3 = slpm */
+    BOOLEAN             subFsaInited;
+    uint8_t             subFsaOk;
+    uint8_t             subFsaId;
+    uint8_t             subFsaSel;
+    uint8_t             subFsaEn;
+    uint32_t            dwc3Usb2Cfg;
+    uint32_t            dwc3Guctl2;
+    uint64_t            fastUsbSyncUntilMs;
 
     ULONG               dpPort0State;      /* Pointed to by QCDX QueryInterface +0x40 */
     ULONG               dpPort0AltMode;
@@ -1047,6 +1102,44 @@ static void publishUcsiSnapshot(DeviceContext *d)
     d->visible.dpFsaGpioCtl[0]   = d->dpFsaGpioCtl[0];
     d->visible.dpFsaGpioCtl[1]   = d->dpFsaGpioCtl[1];
     RtlCopyMemory(d->visible.panRaw, d->panRaw, sizeof(d->visible.panRaw));
+
+    d->visible.eusbPtnOk         = d->eusbPtnOk;
+    d->visible.eusbPtnMode       = d->eusbPtnMode;
+    d->visible.eusbPtn02         = d->eusbPtn02;
+    d->visible.eusbPtn08         = d->eusbPtn08;
+    d->visible.eusbPtn0A         = d->eusbPtn0A;
+    d->visible.eusbPtn0F         = d->eusbPtn0F;
+    d->visible.eusbPtn10         = d->eusbPtn10;
+    d->visible.dwc3HostOk        = d->dwc3HostOk;
+    d->visible.eusbTunes         = d->eusbTunes;
+    d->visible.dwc3HostTunes     = d->dwc3HostTunes;
+    d->visible.dwc3Portsc1       = d->dwc3Portsc1;
+    d->visible.dwc3Portsc2       = d->dwc3Portsc2;
+    d->visible.dwc3Guctl1        = d->dwc3Guctl1;
+    d->visible.dwc3Guctl3        = d->dwc3Guctl3;
+    d->visible.dwc3D010          = d->dwc3D010;
+
+    d->visible.m31Ok             = d->m31Ok;
+    d->visible.m31Mode           = d->m31Mode;
+    d->visible.tcsrUsb2En        = d->tcsrUsb2En;
+    d->visible.qusb2Bcr          = d->qusb2Bcr;
+    d->visible.m31Inits          = d->m31Inits;
+    d->visible.m31R3c            = d->m31R3c;
+    d->visible.m31R50            = d->m31R50;
+    d->visible.m31R54            = d->m31R54;
+    d->visible.m31R64            = d->m31R64;
+    d->visible.m31RB8            = d->m31RB8;
+    d->visible.m31R17c           = d->m31R17c;
+    d->visible.dpFsaFn12         = d->dpFsaFn12;
+    d->visible.dpFsaSt07         = d->dpFsaSt07;
+    d->visible.dwc3LpmMode       = d->dwc3LpmMode;
+    d->visible.subFsaOk          = d->subFsaOk;
+    d->visible.subFsaId          = d->subFsaId;
+    d->visible.subFsaSel         = d->subFsaSel;
+    d->visible.subFsaEn          = d->subFsaEn;
+    d->visible.m31R00            = d->m31R00;
+    d->visible.dwc3Usb2Cfg       = d->dwc3Usb2Cfg;
+    d->visible.dwc3Guctl2        = d->dwc3Guctl2;
     WdfSpinLockRelease(d->stateLock);
 }
 
@@ -1210,27 +1303,27 @@ static BOOLEAN fsaRecvByteNack(FsaI2cBus *b, uint8_t *out)
     return TRUE;
 }
 
-static BOOLEAN fsa4480ReadReg(DeviceContext *d, uint8_t reg, uint8_t *val)
+static BOOLEAN i2cBusReadReg(DeviceContext *d, uint8_t addr, uint8_t reg, uint8_t *val)
 {
     FsaI2cBus bus;
     if (!fsaBusAcquire(d, &bus)) return FALSE;
     BOOLEAN ok = fsaStart(&bus) &&
-                 fsaSendByte(&bus, (uint8_t)(Y700_FSA4480_ADDR << 1)) &&
+                 fsaSendByte(&bus, (uint8_t)(addr << 1)) &&
                  fsaSendByte(&bus, reg) &&
                  fsaStart(&bus) &&
-                 fsaSendByte(&bus, (uint8_t)((Y700_FSA4480_ADDR << 1) | 1u)) &&
+                 fsaSendByte(&bus, (uint8_t)((addr << 1) | 1u)) &&
                  fsaRecvByteNack(&bus, val);
     ok = fsaStop(&bus) && ok;
     fsaBusRelease(&bus);
     return ok;
 }
 
-static BOOLEAN fsa4480WriteReg(DeviceContext *d, uint8_t reg, uint8_t val)
+static BOOLEAN i2cBusWriteReg(DeviceContext *d, uint8_t addr, uint8_t reg, uint8_t val)
 {
     FsaI2cBus bus;
     if (!fsaBusAcquire(d, &bus)) return FALSE;
     BOOLEAN ok = fsaStart(&bus) &&
-                 fsaSendByte(&bus, (uint8_t)(Y700_FSA4480_ADDR << 1)) &&
+                 fsaSendByte(&bus, (uint8_t)(addr << 1)) &&
                  fsaSendByte(&bus, reg) &&
                  fsaSendByte(&bus, val);
     ok = fsaStop(&bus) && ok;
@@ -1238,16 +1331,358 @@ static BOOLEAN fsa4480WriteReg(DeviceContext *d, uint8_t reg, uint8_t val)
     return ok;
 }
 
-static void fsa4480Probe(DeviceContext *d)
+static BOOLEAN fsa4480ReadReg(DeviceContext *d, uint8_t reg, uint8_t *val)
+{
+    return i2cBusReadReg(d, Y700_FSA4480_ADDR, reg, val);
+}
+
+static BOOLEAN fsa4480WriteReg(DeviceContext *d, uint8_t reg, uint8_t val)
+{
+    return i2cBusWriteReg(d, Y700_FSA4480_ADDR, reg, val);
+}
+
+/* ---- NXP PTN3222 @ 0x4F eUSB2 Repeater Tuning & SM8750 DWC3 Host Quirks ---- */
+static BOOLEAN dwc3GlueClocked(DeviceContext *d)
+{
+    if (!d->gccUsb || !d->dwc3) return FALSE;
+    uint32_t gdsc = READ_REGISTER_ULONG(d->gccUsb + (0x04u / 4u));
+    uint32_t bcr  = READ_REGISTER_ULONG(d->gccUsb + (0x00u / 4u));
+    if (((gdsc & 0x80000000u) == 0) || ((gdsc & 1u) != 0) || ((bcr & 1u) != 0)) {
+        return FALSE;
+    }
+    uint32_t r18 = READ_REGISTER_ULONG(d->gccUsb + (0x18u / 4u)); /* MASTER */
+    uint32_t r28 = READ_REGISTER_ULONG(d->gccUsb + (0x28u / 4u)); /* SLEEP */
+    uint32_t r2c = READ_REGISTER_ULONG(d->gccUsb + (0x2cu / 4u)); /* MOCK_UTMI */
+    uint32_t r8c = READ_REGISTER_ULONG(d->gccUsb + (0x8cu / 4u)); /* CFG_NOC */
+    uint32_t r90 = READ_REGISTER_ULONG(d->gccUsb + (0x90u / 4u)); /* AGGRE */
+    return (((r18 | r28 | r2c | r8c | r90) & 0x80000000u) == 0);
+}
+
+/* Apply Lenovo TB322FU stock UsbConfigDxe.efi (Usb30InitCommon + Usb30InitHost)
+ * DWC_usb31 2.00a Host-mode quirks whenever DWC3 is clocked and in Host role. */
+static void syncDwc3HostQuirks(DeviceContext *d, BOOLEAN forceWrite)
+{
+    if (!dwc3GlueClocked(d)) {
+        d->dwc3HostOk = 0;
+        return;
+    }
+    volatile ULONG *c = d->dwc3;
+    uint32_t snps = READ_REGISTER_ULONG(c + (0xC120u / 4u));
+    if ((snps >> 16) != 0x3331u && (snps >> 16) != 0x5533u && (snps >> 16) != 0x3332u) {
+        d->dwc3HostOk = 0;
+        return;
+    }
+    uint32_t gctl = READ_REGISTER_ULONG(c + (0xC110u / 4u));
+    if (((gctl >> 12) & 3u) != 1u) {
+        d->dwc3HostOk = 0;
+        return;
+    }
+
+    BOOLEAN wrote = FALSE;
+
+    /* 1. GSBUSCFG1 (0xC104) |= 0x1E00 (Usb30InitHost @ 0x6ba8) */
+    uint32_t sb1 = READ_REGISTER_ULONG(c + (0xC104u / 4u));
+    if (forceWrite || (sb1 & 0x00001E00u) != 0x00001E00u) {
+        WRITE_REGISTER_ULONG(c + (0xC104u / 4u), sb1 | 0x00001E00u);
+        wrote = TRUE;
+    }
+    /* 2. GRXTHRCFG (0xC10C) |= 0x04630000 (Usb30InitHost @ 0x6b98) */
+    uint32_t rxt = READ_REGISTER_ULONG(c + (0xC10Cu / 4u));
+    if (forceWrite || (rxt & 0x04630000u) != 0x04630000u) {
+        WRITE_REGISTER_ULONG(c + (0xC10Cu / 4u), rxt | 0x04630000u);
+        wrote = TRUE;
+    }
+    /* 3. GCTL (0xC110) |= 0x00000005 (DSBLCLKGTNG | U2EXIT_LFPS, STAR 4846132) */
+    if (forceWrite || (gctl & 0x00000005u) != 0x00000005u) {
+        WRITE_REGISTER_ULONG(c + (0xC110u / 4u), gctl | 0x00000005u);
+        wrote = TRUE;
+    }
+    /* 4. GUCTL1 (0xC11C): match Lenovo TB322FU dwc3-msm.ko dwc3_otg_start_host (0x7414..0x7510):
+     *    - IP_GAP_ADD_ON [23:21] = 1 (0x00200000)
+     *    - RESUME_OPMODE_HS_HOST bit 10 (0x00000400, 'M31 eUSB2' quirk)
+     *    - DEV_L1_EXIT_BY_HW bit 8 (0x00000100, set in host mode unless dwc3LpmMode == 1 nolpm) */
+    uint32_t gu1 = READ_REGISTER_ULONG(c + (0xC11Cu / 4u));
+    uint32_t gu1Bit8 = (d->dwc3LpmMode == 1u) ? 0u : 0x00000100u;
+    uint32_t gu1Tgt = (gu1 & ~0x00E00100u) | 0x00200400u | gu1Bit8;
+    if (forceWrite || gu1 != gu1Tgt) {
+        WRITE_REGISTER_ULONG(c + (0xC11Cu / 4u), gu1Tgt);
+        wrote = TRUE;
+    }
+    /* 5. GUCTL (0xC12C) |= BIT(14) HSTINAUTORETRY */
+    uint32_t gu = READ_REGISTER_ULONG(c + (0xC12Cu / 4u));
+    if (forceWrite || (gu & (1u << 14)) == 0) {
+        WRITE_REGISTER_ULONG(c + (0xC12Cu / 4u), gu | (1u << 14));
+        wrote = TRUE;
+    }
+    /* 6. GUSB2PHYCFG (0xC200): match Lenovo TB322FU dwc3-msm.ko dwc3_otg_start_host (0x73f4..0x7454):
+     *    - Mode 0 (default): qcom,dis-sending-cm-l1-quirk -> set ENBLSLPM (bit 8, 0x100) | SUSPHY (bit 6, 0x40)
+     *    - Mode 1 (nolpm):   clear both bit 8 & bit 6
+     *    - Mode 2 (susphy):  set bit 6 (0x40), clear bit 8
+     *    - Mode 3 (slpm):    set bit 8 (0x100), clear bit 6 */
+    uint32_t u2 = READ_REGISTER_ULONG(c + (0xC200u / 4u));
+    uint32_t u2Bits = (d->dwc3LpmMode == 0u) ? 0x140u :
+                      (d->dwc3LpmMode == 2u) ? 0x040u :
+                      (d->dwc3LpmMode == 3u) ? 0x100u : 0x000u;
+    uint32_t u2Tgt = (u2 & ~0x140u) | u2Bits;
+    if (forceWrite || u2 != u2Tgt) {
+        WRITE_REGISTER_ULONG(c + (0xC200u / 4u), u2Tgt);
+        wrote = TRUE;
+    }
+    /* 6b. GUCTL2 (0xC2C0) |= BIT(17) RST_ACTBITLATER (dwc3_otg_start_host @ 0x75b4) */
+    uint32_t gu2 = READ_REGISTER_ULONG(c + (0xC2C0u / 4u));
+    if (forceWrite || (gu2 & 0x00020000u) == 0) {
+        WRITE_REGISTER_ULONG(c + (0xC2C0u / 4u), gu2 | 0x00020000u);
+        wrote = TRUE;
+    }
+    /* 7. GUCTL3 (0xC60C) |= BIT(16) USB20_RETRY_DISABLE (Usb30InitHost @ 0x6bb4 & dwc3_otg_start_host @ 0x74ac) */
+    uint32_t gu3 = READ_REGISTER_ULONG(c + (0xC60Cu / 4u));
+    if (forceWrite || (gu3 & 0x00010000u) == 0) {
+        WRITE_REGISTER_ULONG(c + (0xC60Cu / 4u), gu3 | 0x00010000u);
+        wrote = TRUE;
+    }
+    /* 8. eUSB2 link timing reg (0xD010): [7:0]=5, [23:16]=6 (Usb30InitCommon @ 0x6a2c & dwc3_otg_start_host @ 0x7600) */
+    uint32_t d010 = READ_REGISTER_ULONG(c + (0xD010u / 4u));
+    uint32_t d010Tgt = (d010 & ~0x00FF00FFu) | 0x00060005u;
+    if (forceWrite || d010 != d010Tgt) {
+        WRITE_REGISTER_ULONG(c + (0xD010u / 4u), d010Tgt);
+        wrote = TRUE;
+    }
+    KeMemoryBarrier();
+
+    if (wrote) {
+        d->dwc3HostTunes++;
+    }
+    d->dwc3HostOk  = 1;
+    d->dwc3Portsc1 = READ_REGISTER_ULONG(c + (0x0430u / 4u));
+    d->dwc3Portsc2 = READ_REGISTER_ULONG(c + (0x0440u / 4u));
+    d->dwc3Guctl1  = READ_REGISTER_ULONG(c + (0xC11Cu / 4u));
+    d->dwc3Guctl2  = READ_REGISTER_ULONG(c + (0xC2C0u / 4u));
+    d->dwc3Guctl3  = READ_REGISTER_ULONG(c + (0xC60Cu / 4u));
+    d->dwc3Usb2Cfg = READ_REGISTER_ULONG(c + (0xC200u / 4u));
+    d->dwc3D010    = READ_REGISTER_ULONG(c + (0xD010u / 4u));
+}
+
+/* Re-apply Lenovo TB322FU stock live.dts param-override-seq-c1/c2 (0x06=0x40,
+ * 0x07=0x22, 0x08=0x65, 0x0A=0x03) and LINK_CONTROL_1 (0x02 = 0x00 auto) on NXP PTN3222 @ 0x4F
+ * whenever ADSP releases pm8550ve_gpios 6 reset for an attached USB peripheral. */
+static void syncPtn3222Repeater(DeviceContext *d, BOOLEAN isOtgProvider, BOOLEAN forceWrite)
+{
+    UNREFERENCED_PARAMETER(isOtgProvider);
+    uint8_t r02 = 0, r08 = 0, r0a = 0, r0f = 0, r10 = 0;
+    if (!i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x08u, &r08) ||
+        !i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x0Au, &r0a) ||
+        !i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x02u, &r02)) {
+        d->eusbPtnOk = 0;
+        return;
+    }
+
+    uint8_t want02 = (d->eusbPtnMode == 1u) ? d->eusbPtnManual02 : 0x00u;
+    if (forceWrite || r08 != 0x65u || r0a != 0x03u || r02 != want02) {
+        (void)i2cBusWriteReg(d, Y700_PTN3222_ADDR, 0x06u, 0x40u);
+        (void)i2cBusWriteReg(d, Y700_PTN3222_ADDR, 0x07u, 0x22u);
+        (void)i2cBusWriteReg(d, Y700_PTN3222_ADDR, 0x08u, 0x65u);
+        (void)i2cBusWriteReg(d, Y700_PTN3222_ADDR, 0x0Au, 0x03u);
+        if (r02 != want02 || forceWrite) {
+            (void)i2cBusWriteReg(d, Y700_PTN3222_ADDR, 0x02u, want02);
+        }
+        (void)i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x02u, &r02);
+        (void)i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x08u, &r08);
+        (void)i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x0Au, &r0a);
+        d->eusbTunes++;
+    }
+    (void)i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x0Fu, &r0f);
+    (void)i2cBusReadReg(d, Y700_PTN3222_ADDR, 0x10u, &r10);
+
+    d->eusbPtnOk = 1;
+    d->eusbPtn02 = r02;
+    d->eusbPtn08 = r08;
+    d->eusbPtn0A = r0a;
+    d->eusbPtn0F = r0f;
+    d->eusbPtn10 = r10;
+}
+
+static void m31Rmw(volatile ULONG *m, uint32_t off, uint32_t mask, uint32_t valBits)
+{
+    uint32_t v = READ_REGISTER_ULONG(m + (off / 4u));
+    WRITE_REGISTER_ULONG(m + (off / 4u), (v & ~mask) | (valBits & mask));
+}
+
+/* Re-initialize SM8750 M31 eUSB2 HS PHY (0x088E3000) + TCSR_USB2_CLKREF_EN (0x0F206008)
+ * whenever Windows qcpep8750.sys pulses gcc_qusb2phy_prim_bcr (0x00112000) and leaves
+ * M31 at raw power-on reset defaults (FSEL=0 instead of 38.4MHz FSEL=6, XCFGI_71_64=0,
+ * COMMON_CTRL_OVERRIDE_EN=0, UTMI_CTRL0.POR=1). */
+static void syncM31HsPhy(DeviceContext *d, BOOLEAN forceWrite)
+{
+    if (!d->m31Phy || !d->gccQusb2 || !dwc3GlueClocked(d)) {
+        d->m31Ok = 0;
+        return;
+    }
+    uint32_t bcr = READ_REGISTER_ULONG(d->gccQusb2 + 0);
+    d->qusb2Bcr = (uint8_t)(bcr & 0xFFu);
+    if ((bcr & 1u) != 0) {
+        d->m31Ok = 0;
+        return;
+    }
+    if (d->tcsrUsb2) {
+        uint32_t t08 = READ_REGISTER_ULONG(d->tcsrUsb2 + (0x08u / 4u));
+        if ((t08 & 1u) == 0 || forceWrite) {
+            WRITE_REGISTER_ULONG(d->tcsrUsb2 + (0x08u / 4u), t08 | 1u);
+            WRITE_REGISTER_ULONG(d->tcsrUsb2 + 0, 0x307Fu);
+            KeMemoryBarrier();
+            KeStallExecutionProcessor(10);
+            t08 = READ_REGISTER_ULONG(d->tcsrUsb2 + (0x08u / 4u));
+        }
+        d->tcsrUsb2En = (uint8_t)(t08 & 0xFFu);
+    }
+
+    volatile ULONG *m = d->m31Phy;
+    uint32_t r00 = READ_REGISTER_ULONG(m + 0);
+    d->m31R00 = r00;
+    if (r00 == 0xFFFFFFFFu) {
+        d->m31Ok = 0;
+        return;
+    }
+
+    uint32_t r3c  = READ_REGISTER_ULONG(m + (0x03Cu / 4u));
+    uint32_t r50  = READ_REGISTER_ULONG(m + (0x050u / 4u));
+    uint32_t r54  = READ_REGISTER_ULONG(m + (0x054u / 4u));
+    uint32_t r64  = READ_REGISTER_ULONG(m + (0x064u / 4u));
+    uint32_t rb8  = READ_REGISTER_ULONG(m + (0x0B8u / 4u));
+    uint32_t r17c = READ_REGISTER_ULONG(m + (0x17Cu / 4u));
+
+    BOOLEAN needsInit = forceWrite ||
+                        ((r3c & 1u) == 0) ||
+                        ((r50 & 2u) != 0) ||
+                        ((r54 & 0x72u) != 0x62u) ||
+                        ((rb8 & 1u) == 0) ||
+                        ((r17c & 0xFu) != 7u);
+
+    if (needsInit) {
+        /* Never pulse M31 POR on automatic poll while a USB2 device is connected or enabled (CCS|PED) */
+        uint32_t p1 = READ_REGISTER_ULONG(d->dwc3 + (0x0430u / 4u));
+        if (!forceWrite && ((p1 & 0x03u) != 0)) {
+            needsInit = FALSE;
+        }
+    }
+
+    if (needsInit) {
+        if (d->m31Mode == 1u) {
+            /* Mode 1: Lenovo UsbConfigDxe.efi (0x9ce8) sequence */
+            WRITE_REGISTER_ULONG(m + (0x094u / 4u), 0x02u);
+            WRITE_REGISTER_ULONG(m + (0x050u / 4u), 0x02u);
+            KeMemoryBarrier();
+            KeStallExecutionProcessor(15);
+            WRITE_REGISTER_ULONG(m + (0x154u / 4u), 0x01u);
+            WRITE_REGISTER_ULONG(m + (0x0B8u / 4u), 0x01u);
+            WRITE_REGISTER_ULONG(m + (0x054u / 4u), 0x69u);
+            WRITE_REGISTER_ULONG(m + (0x16Cu / 4u), 0x00u);
+            WRITE_REGISTER_ULONG(m + (0x17Cu / 4u), 0x07u);
+            WRITE_REGISTER_ULONG(m + (0x168u / 4u), 0x00u);
+            WRITE_REGISTER_ULONG(m + (0x15Cu / 4u), 0x00u);
+            WRITE_REGISTER_ULONG(m + (0x064u / 4u), 0x0Fu);
+            WRITE_REGISTER_ULONG(m + (0x064u / 4u), 0x0Fu);
+            WRITE_REGISTER_ULONG(m + (0x03Cu / 4u), 0x01u);
+            WRITE_REGISTER_ULONG(m + (0x054u / 4u), 0x6Bu);
+            WRITE_REGISTER_ULONG(m + (0x054u / 4u), 0x6Bu);
+            WRITE_REGISTER_ULONG(m + (0x050u / 4u), 0x00u);
+            WRITE_REGISTER_ULONG(m + (0x064u / 4u), 0x07u);
+            WRITE_REGISTER_ULONG(m + (0x094u / 4u), 0x00u);
+        } else {
+            /* Mode 0 (default): Lenovo TB322FU Android phy-msm-m31-eusb2.ko bitmasked RMW sequence
+             * (preserves upper factory strap bits 0x7E400040 in M31[0x050] UTMI_CTRL0!) */
+            m31Rmw(m, 0x094u, 0x02u, 0x02u);
+            m31Rmw(m, 0x050u, 0x02u, 0x02u);
+            KeMemoryBarrier();
+            KeStallExecutionProcessor(15);
+            m31Rmw(m, 0x0B8u, 0x01u, 0x01u);
+            m31Rmw(m, 0x054u, 0x70u, 0x60u); /* FSEL = 6 (38.4 MHz refclk) */
+            m31Rmw(m, 0x16Cu, 0x0Cu, 0x00u);
+            m31Rmw(m, 0x17Cu, 0x0Fu, 0x07u); /* XCFGI_71_64 = 7 */
+            m31Rmw(m, 0x168u, 0x07u, 0x00u);
+            m31Rmw(m, 0x15Cu, 0x03u, 0x00u);
+            m31Rmw(m, 0x064u, 0x08u, 0x08u);
+            m31Rmw(m, 0x064u, 0x04u, 0x04u);
+            m31Rmw(m, 0x03Cu, 0x01u, 0x01u); /* COMMON_CTRL_OVERRIDE_EN = 1 */
+            m31Rmw(m, 0x054u, 0x02u, 0x02u); /* USB2_SUSPEND_N = 1 */
+            m31Rmw(m, 0x054u, 0x04u, 0x00u);
+            m31Rmw(m, 0x050u, 0x02u, 0x00u); /* Release POR = 0 -> eUSB2 CM.Port_Cfg handshake */
+            m31Rmw(m, 0x064u, 0x08u, 0x00u);
+            m31Rmw(m, 0x094u, 0x02u, 0x00u);
+        }
+        KeMemoryBarrier();
+        KeStallExecutionProcessor(25);
+        d->m31Inits++;
+
+        r3c  = READ_REGISTER_ULONG(m + (0x03Cu / 4u));
+        r50  = READ_REGISTER_ULONG(m + (0x050u / 4u));
+        r54  = READ_REGISTER_ULONG(m + (0x054u / 4u));
+        r64  = READ_REGISTER_ULONG(m + (0x064u / 4u));
+        rb8  = READ_REGISTER_ULONG(m + (0x0B8u / 4u));
+        r17c = READ_REGISTER_ULONG(m + (0x17Cu / 4u));
+    }
+
+    d->m31R3c  = r3c;
+    d->m31R50  = r50;
+    d->m31R54  = r54;
+    d->m31R64  = r64;
+    d->m31RB8  = rb8;
+    d->m31R17c = r17c;
+    d->m31Ok   = (((r3c & 1u) != 0) && ((r50 & 2u) == 0) && ((r54 & 0x70u) == 0x60u) && ((r17c & 0xFu) == 7u)) ? 1 : 0;
+}
+
+/* Ensure C2 (Short Edge) FSA4480_SUB @ 0x42 has USB2 D+/D- switches closed (0x05=0x18, 0x04=0x98),
+ * matching Lenovo TB322FU fsa4480-sub-i2c.ko fsa4480_sub_probe (0xcd8..0xd74). */
+static void fsa4480SubEnsureUsb(DeviceContext *d, BOOLEAN forceReset)
 {
     uint8_t id = 0, en = 0, sel = 0;
+    if (!i2cBusReadReg(d, Y700_FSA4480_SUB_ADDR, 0x00u, &id) ||
+        !i2cBusReadReg(d, Y700_FSA4480_SUB_ADDR, 0x04u, &en) ||
+        !i2cBusReadReg(d, Y700_FSA4480_SUB_ADDR, 0x05u, &sel)) {
+        d->subFsaOk = 0;
+        return;
+    }
+    if (forceReset || !d->subFsaInited) {
+        if (forceReset) {
+            (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x1Eu, 0x01u);
+            KeStallExecutionProcessor(100);
+        }
+        for (uint8_t r = 0x08u; r <= 0x0Fu; r++) {
+            (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, r, 0x00u);
+        }
+        (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x10u, 0x09u);
+        if (id == 0xF1u) {
+            (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x1Cu, 0x00u);
+        }
+        d->subFsaInited = TRUE;
+    }
+    if (forceReset || sel != 0x18u || (en & 0x98u) != 0x98u) {
+        (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x04u, 0x80u);
+        (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x05u, 0x18u);
+        KeStallExecutionProcessor(50);
+        (void)i2cBusWriteReg(d, Y700_FSA4480_SUB_ADDR, 0x04u, 0x98u);
+        (void)i2cBusReadReg(d, Y700_FSA4480_SUB_ADDR, 0x04u, &en);
+        (void)i2cBusReadReg(d, Y700_FSA4480_SUB_ADDR, 0x05u, &sel);
+    }
+    d->subFsaOk  = 1;
+    d->subFsaId  = id;
+    d->subFsaEn  = en;
+    d->subFsaSel = sel;
+}
+
+static void fsa4480Probe(DeviceContext *d)
+{
+    uint8_t id = 0, en = 0, sel = 0, st07 = 0, fn12 = 0;
     if (fsa4480ReadReg(d, 0x00u, &id) &&
         fsa4480ReadReg(d, 0x04u, &en) &&
         fsa4480ReadReg(d, 0x05u, &sel)) {
+        (void)fsa4480ReadReg(d, 0x07u, &st07);
+        (void)fsa4480ReadReg(d, 0x12u, &fn12);
         d->dpFsaOk    = 1;
         d->dpFsaId    = id;
         d->dpFsaEn    = en;
         d->dpFsaSel   = sel;
+        d->dpFsaSt07  = st07;
+        d->dpFsaFn12  = fn12;
         d->dpFsaValid = TRUE;
     } else {
         d->dpFsaOk = 0;
@@ -1608,20 +2043,36 @@ static void dpHandlePan(DeviceContext *d, uint8_t orient, uint8_t mode, uint8_t 
 
 static void updateUsbMuxFromUcsi(DeviceContext *d)
 {
-    if (d->usbMuxOverride == 1u || d->usbMuxOverride == 2u) {
-        (void)applyGpio29Mux(d, d->usbMuxOverride);
-        publishUcsiSnapshot(d);
-        return;
-    }
     BOOLEAN c1Data = ((d->portValidMask & 1u) != 0) && ucsiPortHasData(d->portFlags[0]);
     BOOLEAN c2Data = ((d->portValidMask & 2u) != 0) && ucsiPortHasData(d->portFlags[1]);
-    /* Stock Lenovo TB322FU ucsi_qti_glink.ko priority: C1 wins if both have data,
-     * C2 gets DWC3 when C2 has data and C1 has none (or only a pure wall charger). */
-    if (c1Data) {
+    uint8_t activePort = d->usbMuxPort;
+
+    if (d->usbMuxOverride == 1u || d->usbMuxOverride == 2u) {
+        (void)applyGpio29Mux(d, d->usbMuxOverride);
+        activePort = d->usbMuxOverride;
+    } else if (c1Data) {
+        /* Stock Lenovo TB322FU ucsi_qti_glink.ko priority: C1 wins if both have data,
+         * C2 gets DWC3 when C2 has data and C1 has none (or only a pure wall charger). */
         (void)applyGpio29Mux(d, 1u);
+        activePort = 1u;
     } else if (c2Data) {
         (void)applyGpio29Mux(d, 2u);
+        activePort = 2u;
     }
+
+    fsa4480SubEnsureUsb(d, FALSE);
+    if (c1Data || c2Data || dwc3GlueClocked(d)) {
+        uint32_t af = (activePort == 2u) ? d->portFlags[1] : d->portFlags[0];
+        BOOLEAN isProv = (((af >> 19) & 1u) != 0) && (((af >> 20) & 1u) != 0);
+        syncPtn3222Repeater(d, isProv, FALSE);
+    } else {
+        d->eusbPtnOk = 0;
+    }
+    /* Tune PTN3222 FIRST, then initialize M31 eUSB2 PHY (matching phy-msm-m31-eusb2.ko
+     * so M31 POR release performs eUSB2 CM.Port_Cfg handshake with a tuned repeater) */
+    syncM31HsPhy(d, FALSE);
+    syncDwc3HostQuirks(d, FALSE);
+    d->fastUsbSyncUntilMs = nowMs() + 1800ULL;
     publishUcsiSnapshot(d);
 }
 
@@ -1804,8 +2255,53 @@ static void evaluateAndSupervise(DeviceContext *d)
         next.plugInitDone = d->initSynced ? 1 : 0;
     }
 
-    publishDiag(d, &next);
+    {
+        BOOLEAN c1Data = ((d->portValidMask & 1u) != 0) && ucsiPortHasData(d->portFlags[0]);
+        BOOLEAN c2Data = ((d->portValidMask & 2u) != 0) && ucsiPortHasData(d->portFlags[1]);
+        if (c1Data || c2Data) {
+            uint32_t af = (d->usbMuxPort == 2u) ? d->portFlags[1] : d->portFlags[0];
+            BOOLEAN isProv = (((af >> 19) & 1u) != 0) && (((af >> 20) & 1u) != 0);
+            /* Only touch I2C on 3s supervision tick if PTN3222 wasn't tuned yet after cable attach */
+            if (!d->eusbPtnOk || d->eusbPtn08 != 0x65u || d->eusbPtn0A != 0x03u) {
+                syncPtn3222Repeater(d, isProv, FALSE);
+            }
+        } else {
+            d->eusbPtnOk = 0;
+        }
+        syncM31HsPhy(d, FALSE);
+        syncDwc3HostQuirks(d, FALSE);
+    }
     publishUcsiSnapshot(d);
+    /* Re-snapshot visible after publishUcsiSnapshot so next carries fresh eUSB/M31/DWC3 fields too */
+    next.eusbPtnOk     = d->eusbPtnOk;
+    next.eusbPtnMode   = d->eusbPtnMode;
+    next.eusbPtn02     = d->eusbPtn02;
+    next.eusbPtn08     = d->eusbPtn08;
+    next.eusbPtn0A     = d->eusbPtn0A;
+    next.eusbPtn0F     = d->eusbPtn0F;
+    next.eusbPtn10     = d->eusbPtn10;
+    next.dwc3HostOk    = d->dwc3HostOk;
+    next.eusbTunes     = d->eusbTunes;
+    next.dwc3HostTunes = d->dwc3HostTunes;
+    next.dwc3Portsc1   = d->dwc3Portsc1;
+    next.dwc3Portsc2   = d->dwc3Portsc2;
+    next.dwc3Guctl1    = d->dwc3Guctl1;
+    next.dwc3Guctl3    = d->dwc3Guctl3;
+    next.dwc3D010      = d->dwc3D010;
+    next.m31Ok         = d->m31Ok;
+    next.m31Mode       = d->m31Mode;
+    next.tcsrUsb2En    = d->tcsrUsb2En;
+    next.qusb2Bcr      = d->qusb2Bcr;
+    next.m31Inits      = d->m31Inits;
+    next.m31R3c        = d->m31R3c;
+    next.m31R50        = d->m31R50;
+    next.m31R54        = d->m31R54;
+    next.m31R64        = d->m31R64;
+    next.m31RB8        = d->m31RB8;
+    next.m31R17c       = d->m31R17c;
+    next.dpFsaFn12     = d->dpFsaFn12;
+    next.dpFsaSt07     = d->dpFsaSt07;
+    publishDiag(d, &next);
 }
 
 static void ucsiFail(DeviceContext *d, uint64_t now)
@@ -2672,6 +3168,14 @@ static void onPollTimer(WDFTIMER timer)
 
     WdfWaitLockAcquire(d->opLock, NULL);
     pollStep(d);
+    uint64_t now = nowMs();
+    BOOLEAN fastUsb = (now < d->fastUsbSyncUntilMs);
+    if (fastUsb) {
+        syncPtn3222Repeater(d, FALSE, FALSE);
+        syncM31HsPhy(d, FALSE);
+        syncDwc3HostQuirks(d, FALSE);
+        publishUcsiSnapshot(d);
+    }
     BOOLEAN busy = (!InterlockedCompareExchange(&d->chanConnected, 0, 0)) ||
                    d->notifyReqInFlight || d->setInFlight || d->rawGetInFlight || d->getInFlight ||
                    d->panInFlight || d->ucsiInFlight || d->panAckPending || !d->panEnableSent ||
@@ -2680,7 +3184,7 @@ static void onPollTimer(WDFTIMER timer)
     WdfWaitLockRelease(d->opLock);
 
     if (InterlockedCompareExchange(&d->running, 0, 0)) {
-        WdfTimerStart(timer, WDF_REL_TIMEOUT_IN_MS(busy ? 30 : 2000));
+        WdfTimerStart(timer, WDF_REL_TIMEOUT_IN_MS(busy ? 30 : (fastUsb ? 80 : 2000)));
     }
 }
 
@@ -2819,6 +3323,56 @@ static NTSTATUS wdmPreprocess(WDFDEVICE dev, PIRP irp)
                         st = STATUS_INVALID_PARAMETER;
                     }
                     break;
+                case Y700BattCmdSetEusb:
+                    if (cmd.arg0 == 0u) {
+                        d->eusbPtnMode = 0u;
+                        d->m31Mode     = 0u;
+                        d->dwc3LpmMode = 0u;
+                        updateUsbMuxFromUcsi(d);
+                    } else if (cmd.arg0 == 1u && cmd.arg1 <= 0xFFu) {
+                        d->eusbPtnMode     = 1u;
+                        d->eusbPtnManual02 = (uint8_t)cmd.arg1;
+                        syncPtn3222Repeater(d, TRUE, TRUE);
+                        syncM31HsPhy(d, TRUE);
+                        syncDwc3HostQuirks(d, TRUE);
+                        publishUcsiSnapshot(d);
+                    } else if (cmd.arg0 == 2u) {
+                        uint32_t af = (d->usbMuxPort == 2u) ? d->portFlags[1] : d->portFlags[0];
+                        BOOLEAN isProv = (((af >> 19) & 1u) != 0) && (((af >> 20) & 1u) != 0);
+                        fsa4480SubEnsureUsb(d, FALSE);
+                        syncPtn3222Repeater(d, isProv, TRUE);
+                        syncM31HsPhy(d, TRUE);
+                        syncDwc3HostQuirks(d, TRUE);
+                        fsa4480Probe(d);
+                        publishUcsiSnapshot(d);
+                    } else if (cmd.arg0 == 3u && cmd.arg1 <= 1u) {
+                        d->m31Mode = (uint8_t)cmd.arg1;
+                        uint32_t af = (d->usbMuxPort == 2u) ? d->portFlags[1] : d->portFlags[0];
+                        BOOLEAN isProv = (((af >> 19) & 1u) != 0) && (((af >> 20) & 1u) != 0);
+                        syncPtn3222Repeater(d, isProv, TRUE);
+                        syncM31HsPhy(d, TRUE);
+                        syncDwc3HostQuirks(d, TRUE);
+                        publishUcsiSnapshot(d);
+                    } else if (cmd.arg0 == 4u) {
+                        /* Match Lenovo fsa4480-i2c.ko & fsa4480-sub-i2c.ko digital USB reset sequence */
+                        (void)fsa4480WriteReg(d, 0x1Eu, 0x01u);
+                        KeStallExecutionProcessor(100);
+                        for (uint8_t r = 0x08u; r <= 0x0Fu; r++) (void)fsa4480WriteReg(d, r, 0x00u);
+                        (void)fsa4480WriteReg(d, 0x10u, 0x09u);
+                        if (d->dpFsaId == 0xF1u) (void)fsa4480WriteReg(d, 0x1Cu, 0x00u);
+                        d->dpFsaValid = FALSE;
+                        fsa4480Configure(d, (uint8_t)d->dpPort0AltMode, d->dpLastOrient);
+                        fsa4480Probe(d);
+                        fsa4480SubEnsureUsb(d, TRUE);
+                        publishUcsiSnapshot(d);
+                    } else if (cmd.arg0 == 5u && cmd.arg1 <= 3u) {
+                        d->dwc3LpmMode = (uint8_t)cmd.arg1;
+                        syncDwc3HostQuirks(d, TRUE);
+                        publishUcsiSnapshot(d);
+                    } else {
+                        st = STATUS_INVALID_PARAMETER;
+                    }
+                    break;
                 default:
                     st = STATUS_INVALID_PARAMETER;
                     break;
@@ -2934,15 +3488,27 @@ static NTSTATUS evtSelfManagedIoInit(WDFDEVICE dev)
         d->gpio52   = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
         pa.QuadPart = (LONGLONG)Y700_TLMM_GPIO53_PA;
         d->gpio53   = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
+        pa.QuadPart = (LONGLONG)Y700_GCC_QUSB2_PA;
+        d->gccQusb2 = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READONLY | PAGE_NOCACHE);
         pa.QuadPart = (LONGLONG)Y700_GCC_USB30_PA;
         d->gccUsb   = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READONLY | PAGE_NOCACHE);
+        pa.QuadPart = (LONGLONG)Y700_M31_PHY_PA;
+        d->m31Phy   = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
+        pa.QuadPart = (LONGLONG)Y700_TCSR_USB2_PA;
+        d->tcsrUsb2 = (volatile ULONG *)MmMapIoSpaceEx(pa, PAGE_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
         pa.QuadPart = (LONGLONG)Y700_QMP_PHY_PA;
         d->qmpPhy   = (volatile ULONG *)MmMapIoSpaceEx(pa, Y700_QMP_PHY_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
         pa.QuadPart = (LONGLONG)Y700_QSCRATCH_DP_PA;
         d->qsDp     = (volatile ULONG *)MmMapIoSpaceEx(pa, Y700_QSCRATCH_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
+        pa.QuadPart = (LONGLONG)Y700_DWC3_CORE_PA;
+        d->dwc3     = (volatile ULONG *)MmMapIoSpaceEx(pa, Y700_DWC3_CORE_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
         syncGpio29Readback(d);
         fsa4480Probe(d);
+        fsa4480SubEnsureUsb(d, FALSE);
         (void)dpUsb3ClksOk(d);
+        syncPtn3222Repeater(d, FALSE, FALSE);
+        syncM31HsPhy(d, FALSE);
+        syncDwc3HostQuirks(d, FALSE);
         publishUcsiSnapshot(d);
     }
 
@@ -2973,11 +3539,15 @@ static void evtSelfManagedIoCleanup(WDFDEVICE dev)
     WdfWaitLockAcquire(d->opLock, NULL);
     teardownGlink(d);
     if (d->gpio29) { MmUnmapIoSpace((PVOID)d->gpio29, PAGE_SIZE);          d->gpio29 = NULL; }
-    if (d->gpio52) { MmUnmapIoSpace((PVOID)d->gpio52, PAGE_SIZE);          d->gpio52 = NULL; }
-    if (d->gpio53) { MmUnmapIoSpace((PVOID)d->gpio53, PAGE_SIZE);          d->gpio53 = NULL; }
-    if (d->gccUsb) { MmUnmapIoSpace((PVOID)d->gccUsb, PAGE_SIZE);          d->gccUsb = NULL; }
-    if (d->qmpPhy) { MmUnmapIoSpace((PVOID)d->qmpPhy, Y700_QMP_PHY_SIZE);  d->qmpPhy = NULL; }
-    if (d->qsDp)   { MmUnmapIoSpace((PVOID)d->qsDp,   Y700_QSCRATCH_SIZE); d->qsDp   = NULL; }
+    if (d->gpio52)   { MmUnmapIoSpace((PVOID)d->gpio52,   PAGE_SIZE);          d->gpio52   = NULL; }
+    if (d->gpio53)   { MmUnmapIoSpace((PVOID)d->gpio53,   PAGE_SIZE);          d->gpio53   = NULL; }
+    if (d->gccQusb2) { MmUnmapIoSpace((PVOID)d->gccQusb2, PAGE_SIZE);          d->gccQusb2 = NULL; }
+    if (d->gccUsb)   { MmUnmapIoSpace((PVOID)d->gccUsb,   PAGE_SIZE);          d->gccUsb   = NULL; }
+    if (d->m31Phy)   { MmUnmapIoSpace((PVOID)d->m31Phy,   PAGE_SIZE);          d->m31Phy   = NULL; }
+    if (d->tcsrUsb2) { MmUnmapIoSpace((PVOID)d->tcsrUsb2, PAGE_SIZE);          d->tcsrUsb2 = NULL; }
+    if (d->qmpPhy)   { MmUnmapIoSpace((PVOID)d->qmpPhy,   Y700_QMP_PHY_SIZE);  d->qmpPhy   = NULL; }
+    if (d->qsDp)   { MmUnmapIoSpace((PVOID)d->qsDp,   Y700_QSCRATCH_SIZE);  d->qsDp   = NULL; }
+    if (d->dwc3)   { MmUnmapIoSpace((PVOID)d->dwc3,   Y700_DWC3_CORE_SIZE); d->dwc3   = NULL; }
     WdfWaitLockRelease(d->opLock);
 
     if (d->wmiRegistered) {

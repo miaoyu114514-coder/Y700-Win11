@@ -8,7 +8,7 @@
 #define Y700_AUXBATT_DIAG_GUID \
     { 0x8d3861e6, 0x215d, 0x479f, { 0x9a, 0x4e, 0x69, 0x37, 0x70, 0x04, 0xba, 0x77 } }
 
-#define Y700_BATT_DIAG_VERSION 0x2026122Bu
+#define Y700_BATT_DIAG_VERSION 0x2026122Eu
 
 #define IOCTL_Y700_BATT_GET_DIAG \
     CTL_CODE(FILE_DEVICE_BATTERY, 0x820, METHOD_BUFFERED, FILE_ANY_ACCESS)
@@ -24,6 +24,7 @@ enum {
     Y700BattCmdRawSet    = 5, /* arg0 = opcode (0x31/0x33/0x61), arg1 = prop, arg2 = val */
     Y700BattCmdRawGet    = 6, /* arg0 = opcode (0x30/0x32/0x60), arg1 = prop */
     Y700BattCmdSetUsbMux = 7, /* arg0 = 0 (auto UCSI), 1 (force C1 long edge), 2 (force C2 short edge) */
+    Y700BattCmdSetEusb   = 8, /* arg0 = 0 (auto), 1 (force PTN3222 LINK_CTL1 = arg1 & 0xFF), 2 (re-apply DWC3+PTN3222 host tune) */
 };
 
 typedef struct {
@@ -161,6 +162,47 @@ typedef struct {
     uint32_t dpUsbClkSwitches;
     uint32_t dpFsaGpioCtl[2];   /* TLMM GPIO 52 (SDA) and GPIO 53 (SCL) CTL readback */
     uint8_t  panRaw[16];        /* Latest USBC_PAN (0x800C / 0x16) 16-byte payload */
+
+    /* v1.0.0.15+: NXP PTN3222 @ 0x4F eUSB2 Repeater + SM8750 DWC3 Host Quirks */
+    uint8_t  eusbPtnOk;         /* 1 if PTN3222 @ 0x4F ACKed on I2C */
+    uint8_t  eusbPtnMode;       /* 0 = auto (0x10 when OTG provider, 0x00 otherwise), 1 = manual override */
+    uint8_t  eusbPtn02;         /* PTN3222 reg 0x02 LINK_CONTROL_1 */
+    uint8_t  eusbPtn08;         /* PTN3222 reg 0x08 USB2_TX_CONTROL_2 (stock 0x65) */
+    uint8_t  eusbPtn0A;         /* PTN3222 reg 0x0A USB2_HS_DISC_THRES (stock 0x03) */
+    uint8_t  eusbPtn0F;         /* PTN3222 reg 0x0F DEVICE_STATUS */
+    uint8_t  eusbPtn10;         /* PTN3222 reg 0x10 LINK_STATUS */
+    uint8_t  dwc3HostOk;        /* 1 if DWC3 clocked in Host mode & tuned */
+    uint32_t eusbTunes;         /* Count of PTN3222 tuning applications */
+    uint32_t dwc3HostTunes;     /* Count of DWC3 Host quirk applications */
+    uint32_t dwc3Portsc1;       /* xHCI PORTSC1 (USB2) readback */
+    uint32_t dwc3Portsc2;       /* xHCI PORTSC2 (USB3) readback */
+    uint32_t dwc3Guctl1;        /* DWC3 GUCTL1 (0xC11C) readback */
+    uint32_t dwc3Guctl3;        /* DWC3 GUCTL3 (0xC60C) readback */
+    uint32_t dwc3D010;          /* DWC3 eUSB2 link reg (0xD010) readback */
+
+    /* v1.0.0.16+: SM8750 M31 eUSB2 HS PHY (0x088E3000) + TCSR_USB2_CLKREF (0x0F206008) */
+    uint8_t  m31Ok;             /* 1 if M31 clocked, out of BCR reset, and initialized */
+    uint8_t  m31Mode;           /* 0 = Android phy-msm-m31-eusb2 RMW, 1 = UEFI UsbConfigDxe */
+    uint8_t  tcsrUsb2En;        /* TCSR_USB2_CLKREF_EN (0x0F206008) & 0xFF */
+    uint8_t  qusb2Bcr;          /* GCC_QUSB2PHY_PRIM_BCR (0x00112000) & 0xFF */
+    uint32_t m31Inits;          /* Count of M31 eUSB2 PHY re-initializations */
+    uint32_t m31R3c;            /* M31[0x03C] HS_PHY_CTRL_COMMON0 */
+    uint32_t m31R50;            /* M31[0x050] UTMI_CTRL0 */
+    uint32_t m31R54;            /* M31[0x054] HS_PHY_CTRL2 (FSEL[6:4]=6 -> 38.4MHz) */
+    uint32_t m31R64;            /* M31[0x064] UTMI_CTRL5 */
+    uint32_t m31RB8;            /* M31[0x0B8] CFG1 (PLL_EN) */
+    uint32_t m31R17c;           /* M31[0x17C] XCFGI_71_64 */
+    uint8_t  dpFsaFn12;         /* FSA4480 reg 0x12 FUNCTION_ENABLE readback */
+    uint8_t  dpFsaSt07;         /* FSA4480 reg 0x07 SWITCH_STATUS1 readback */
+    uint8_t  dwc3LpmMode;       /* 0 = Lenovo dis-sending-cm-l1-quirk (0xC200|=0x140, GU1|=0x100), 1 = nolpm, 2 = susphy, 3 = slpm */
+    uint8_t  subFsaOk;          /* C2 Short Edge FSA4480 @ 0x42 ACKed */
+    uint8_t  subFsaId;          /* C2 FSA4480 @ 0x42 reg 0x00 Device ID */
+    uint8_t  subFsaSel;         /* C2 FSA4480 @ 0x42 reg 0x05 SWITCH_SELECT */
+    uint8_t  subFsaEn;          /* C2 FSA4480 @ 0x42 reg 0x04 SWITCH_ENABLE */
+    uint8_t  _pad17[3];
+    uint32_t m31R00;            /* M31[0x000] raw first register readback */
+    uint32_t dwc3Usb2Cfg;       /* DWC3 GUSB2PHYCFG (0xC200) readback */
+    uint32_t dwc3Guctl2;        /* DWC3 GUCTL2 (0xC2C0) readback */
 } Y700BattDiag;
 
 #endif

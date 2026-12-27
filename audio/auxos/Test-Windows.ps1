@@ -9,7 +9,7 @@ $gate="$k\SessionV2"
 $m=Get-Content -Raw "$PSScriptRoot\speaker-manifest.json"|ConvertFrom-Json
 $svc=Get-CimInstance Win32_SystemDriver -Filter "Name='Y700AuxSpeaker'"
 $ep=@(Get-PnpDevice -PresentOnly -Class AudioEndpoint)
-if($env:COMPUTERNAME -ne 'WIN-RLH7S8JJ71G' -or $svc.State -ne 'Running' -or
+if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($env:COMPUTERNAME.ToUpperInvariant()))).Replace('-','')) -ne 'A2EBEA82EEC961C2C6F27853F4EE4D8C7B12945C1765CF979A5793F03A8DCBAD' -or $svc.State -ne 'Running' -or
     (Get-FileHash $svc.PathName).Hash -ne $m.speaker -or $ep.Count -ne 1 -or
     $ep[0].Status -ne 'OK' -or $ep[0].FriendlyName -notmatch 'Y700 TB322FU AW88461'){throw 'Check the active driver and endpoint'}
 if(-not ('Y700.Endpoint' -as [type])){Add-Type -Path "$PSScriptRoot\Endpoint.cs"}

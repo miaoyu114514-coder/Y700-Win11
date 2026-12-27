@@ -30,7 +30,7 @@ function Get-Sha([byte[]]$b) {
 }
 function Assert-Identity {
     Require-Sense ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -and
-        $env:COMPUTERNAME -eq 'WIN-RLH7S8JJ71G' -and $env:windir -eq 'C:\Windows') 'Unexpected OS'
+        ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($env:COMPUTERNAME.ToUpperInvariant()))).Replace('-','')) -eq 'A2EBEA82EEC961C2C6F27853F4EE4D8C7B12945C1765CF979A5793F03A8DCBAD' -and $env:windir -eq 'C:\Windows') 'Unexpected OS'
     $bios=Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS'
     Require-Sense ($bios.SystemProductName -ceq 'Lenovo Legion Y700 Gen 4') 'Unexpected model'
     Require-Sense ((Get-BootId) -eq $ExpectedBoot) 'Boot changed'

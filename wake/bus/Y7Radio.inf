@@ -1,0 +1,25 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Bluetooth
+ClassGuid={e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider=%Maker%
+CatalogFile=Y7Radio.cat
+DriverVer=12/26/2026,0.1.0.1
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Models,NTarm64.10.0...26100
+[Models.NTarm64.10.0...26100]
+%Device%=Radio,Y7WB\WCN7860
+[Radio.NT]
+Include=bth.inf
+Needs=BthMini.NT
+[Radio.NT.HW]
+Include=bth.inf
+Needs=BthMini.NT.HW
+[Radio.NT.Services]
+Include=bth.inf
+Needs=BthMini.NT.Services
+[Strings]
+Maker="Y700 Community Test"
+Device="Y700 W1 WCN7860 Bluetooth (BthX PDO)"

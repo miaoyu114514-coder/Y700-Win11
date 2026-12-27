@@ -6,7 +6,7 @@ $ProgressPreference='SilentlyContinue'
 $k='HKLM:\SYSTEM\CurrentControlSet\Services\Y700AuxSpeaker\Parameters'
 $gate="$k\SessionV2"
 $bios=Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS'
-if($env:COMPUTERNAME -ne 'WIN-RLH7S8JJ71G' -or $env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -or
+if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($env:COMPUTERNAME.ToUpperInvariant()))).Replace('-','')) -ne 'A2EBEA82EEC961C2C6F27853F4EE4D8C7B12945C1765CF979A5793F03A8DCBAD' -or $env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -or
     $bios.SystemManufacturer -ne 'Lenovo' -or $bios.SystemProductName -ne 'Lenovo Legion Y700 Gen 4'){throw 'Not the verified AuxOS device'}
 function Clear-AuxPermit {
     if(Test-Path $gate){Set-ItemProperty -LiteralPath $gate -Name Permit -Value ([byte[]]::new(24)) -Type Binary}

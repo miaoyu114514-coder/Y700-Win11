@@ -1,10 +1,20 @@
 # Y700 Gen 4 内屏诊断 · SM8750 / AuxiliaryOS DP / Adreno 830 .401
 
+最新的唤醒瞬间复位与读回实测 · [限时记录器](pulse/README.md) · 交互时间轴
+
+
+启动 12734 的一次额外唤醒采样使用了 `sense/AfterWake.ps1`，它绑定此前基线的哈希、启动号、唯一的 506/507 事件对和易失标记。检查时只读，明确选择睡醒后采样时才保存基线、采一轮并立即停止。它不触发睡眠或重启，已随启动号变化失效。原脚本 Baseline 的同一启动重复采样限制保持不变。离线复核可运行以下命令。
+
+```powershell
+python.exe -B -X utf8 display_dsi/diag/compare_wake.py
+python.exe -B -X utf8 display_dsi/diag/test_wake_pair.py
+```
+
 本轮结论与实机读数 · 基线 CSV · 三次睡眠跟踪对照
 
 ## 电脑端复核
 
-从 `L:\Y700_Win11` 执行。下列命令只读取本地留档和生成分析文件，不会连接平板。需要项目里的 ARM64 驱动、ETL 和原厂设备树。当前环境使用 Python 3.12、Capstone 5.0.7 以及项目已有的 pefile。
+从 `项目根目录` 执行。下列命令只读取本地留档和生成分析文件，不会连接平板。需要项目里的 ARM64 驱动、ETL 和原厂设备树。当前环境使用 Python 3.12、Capstone 5.0.7 以及项目已有的 pefile。
 
 ```powershell
 $work = 'out\dsi-work\wake-analysis'

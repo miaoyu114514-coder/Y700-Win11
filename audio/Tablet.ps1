@@ -11,7 +11,7 @@ if($Action -in 'Switch','CheckDSP','Enable'){
 $k='HKLM:\SYSTEM\CurrentControlSet\Services\Y700Speaker\Parameters'
 $old='C:\Y700Audio\backup-0111'
 $bios=Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS'
-if($env:COMPUTERNAME -ne 'WIN-RLH7S8JJ71G' -or $env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -or $bios.SystemManufacturer -ne 'Lenovo' -or $bios.SystemProductName -ne 'Y700' -or $bios.SystemFamily -ne 'SM8750P'){throw 'This package is for the tested TB322FU only.'}
+if(([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($env:COMPUTERNAME.ToUpperInvariant()))).Replace('-','')) -ne 'A2EBEA82EEC961C2C6F27853F4EE4D8C7B12945C1765CF979A5793F03A8DCBAD' -or $env:PROCESSOR_ARCHITECTURE -ne 'ARM64' -or $bios.SystemManufacturer -ne 'Lenovo' -or $bios.SystemProductName -ne 'Y700' -or $bios.SystemFamily -ne 'SM8750P'){throw 'This package is for the tested TB322FU only.'}
 $expected=@{
     Speaker='DD9CDA28AA5631BD61938B04863E1E22D2608301BFAA63C9CDE4454F0C1055B9'
     Battery='18EBD385685BEA067F02114374DA03156096700FDBE9B0435F947476627AF87A'

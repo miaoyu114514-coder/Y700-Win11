@@ -298,6 +298,12 @@ static int hwRailsGet(void *ctx) {
         }
     }
 
+#if defined(Y700_IRQ_TRANSPORT)
+    // The W1 bus is used only on AuxiliaryOS with PEP. A missing shared rail
+    // must stop bring-up, not fall through to an uncoordinated RPMh transfer.
+    logf(d, "W1: shared WCN rails not confirmed, no DRV-2 transaction\r\n");
+    return -19;
+#else
     loadCmdDb(d);
     int rc = -5;
     for (int attempt = 0; attempt < 3; ++attempt) {
@@ -314,6 +320,7 @@ static int hwRailsGet(void *ctx) {
         d->os.sleep_ms(d->os.ctx, 250);
     }
     return rc;
+#endif
 }
 
 static unsigned hwRailsPut(void *ctx, bool) {
@@ -422,6 +429,44 @@ static Options makeBtOptions(BtCore *d) {
 
 extern "C" {
 
+#if defined(Y700_IRQ_TRANSPORT)
+// The S0 path retains the receiver. Check GCC first after the power boundary.
+// Never read a collapsed wrapper, or cancel/restart a receiver holding the
+// packet which triggered this transition.
+int bt_core_retention(BtCore *core) {
+    if (!core || !core->ready) return kBtArgument;
+    for (unsigned attempt=0; attempt<200; ++attempt) {
+        uint32_t vote=rreg(core,BT_REG_GCC,kGccQup2Vote);
+        bool on=vote!=UINT32_MAX && (vote&kVoteBits)==kVoteBits;
+        for (unsigned i=0; i<kBranchCount && on; ++i) {
+            uint32_t cbcr=rreg(core,BT_REG_GCC,kBranches[i].cbcr);
+            on=cbcr!=UINT32_MAX && branchRuns(kBranches[i],cbcr,vote,true);
+        }
+        if (on) {
+            uint32_t rev=rreg(core,BT_REG_SE6,geni::kFwRevision);
+            if (rev==UINT32_MAX || geni::decodeFwRevision(rev).protocol!=geni::kProtoUart)
+                return kBtProtocol;
+            uint32_t status=rreg(core,BT_REG_SE6,geni::kGeniStatus);
+            if (status==UINT32_MAX || !(status&geni::kSCmdActive)) return kBtFifo;
+            return 0;
+        }
+        core->os.delay_us(core->os.ctx,10);
+    }
+    return kBtBranch;
+}
+
+void bt_core_abandon(BtCore *core) {
+    if (!core) return;
+    // Irrecoverable loss of ownership. Free software state on destroy, with
+    // no more writes to UART, shared clocks, PMIC or TLMM in the stop path.
+    core->stopping=true;
+    core->ready=false;
+    core->bringup.up=false;
+    core->bringup.uart.clocked=false;
+    core->bringup.power.high=false;
+}
+#endif
+
 BtCore *bt_core_create(const BtOsOps *ops, const uint8_t bd_addr[6]) {
     if (!ops || !ops->alloc_np) return nullptr;
     void *mem = ops->alloc_np(ops->ctx, sizeof(BtCore));
@@ -501,11 +546,31 @@ void bt_core_stop(BtCore *core) {
     core->bringup.port.rawHave = 0;
 }
 
+// The same serialized transport owner calls both TX and RX. portSend can poll the
+// RX FIFO while waiting for TX room or completion, including on a TX timeout.
+// Feed those bytes to the persistent H4 decoder before reusing the raw buffer.
+static size_t consumeRaw(BtCore *core) {
+    Port &p = core->bringup.port;
+    const size_t count = p.rawHave;
+    if (!count) return 0;
+    core->rxBytes += count;
+    core->rxDec.feed(core->rawRxBuf, count, [core](uint8_t type, const uint8_t *pkt, size_t len) {
+        if (!pkt || !len) return; /* ignore IBS bytes */
+        if (type == kH4Event) core->rxEvents++;
+        else if (type == kH4Acl) core->rxAcls++;
+        else { core->rxDrops++; return; }
+        if (core->os.on_rx_hci) core->os.on_rx_hci(core->os.ctx, type, pkt, (uint32_t)len);
+    });
+    p.rawHave = 0;
+    return count;
+}
+
 int bt_core_send_hci(BtCore *core, uint8_t pkt_type, const uint8_t *data, uint32_t len) {
-    if (!core || !core->ready || !data || !len || len + 1u > sizeof(core->txScratch)) return -22;
+    if (!core || !core->ready || !data || !len || len >= sizeof(core->txScratch)) return -22;
     core->txScratch[0] = pkt_type;
     memcpy(core->txScratch + 1u, data, len);
     int rc = portSend(core->bringup.port, core->txScratch, size_t(len) + 1u, 1000u);
+    (void)consumeRaw(core);
     if (rc == 0) {
         core->txBytes += uint64_t(len) + 1u;
         if (pkt_type == kH4Command) core->txCmds++;
@@ -517,18 +582,9 @@ int bt_core_send_hci(BtCore *core, uint8_t pkt_type, const uint8_t *data, uint32
 int bt_core_poll_rx(BtCore *core) {
     if (!core || !core->ready) return 0;
     Port &p = core->bringup.port;
-    p.rawHave = 0;
-    size_t got = portPoll(p);
-    if (!got) return 0;
-    core->rxBytes += got;
-    core->rxDec.feed(core->rawRxBuf, p.rawHave, [core](uint8_t type, const uint8_t *pkt, size_t len) {
-        if (!pkt || !len) return; /* ignore IBS bytes */
-        if (type == kH4Event) core->rxEvents++;
-        else if (type == kH4Acl) core->rxAcls++;
-        else { core->rxDrops++; return; }
-        if (core->os.on_rx_hci) core->os.on_rx_hci(core->os.ctx, type, pkt, (uint32_t)len);
-    });
-    return 1;
+    const size_t saved = consumeRaw(core);
+    (void)portPoll(p);
+    return (saved + consumeRaw(core)) != 0;
 }
 
 void bt_core_get_status(BtCore *core, Y7BtStatus *out) {

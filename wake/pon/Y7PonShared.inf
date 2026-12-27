@@ -1,0 +1,39 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%Maker%
+CatalogFile=Y7Pon.cat
+DriverVer=12/26/2026,0.1.0.4
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Models,NTarm64.10.0...26100
+[Models.NTarm64.10.0...26100]
+%Device%=Device,ACPI\Y7WK0002
+
+[SourceDisksNames]
+1=%Device%
+[SourceDisksFiles]
+Y7Pon.sys=1
+[DestinationDirs]
+LabFiles=13
+[Device.NT]
+CopyFiles=LabFiles
+[LabFiles]
+Y7Pon.sys
+[Device.NT.Services]
+AddService=Y7Pon,0x00000002,Service
+[Service]
+DisplayName=%Device%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\Y7Pon.sys
+[Device.NT.Wdf]
+KmdfService=Y7Pon,Framework
+[Framework]
+KmdfLibraryVersion=1.33
+[Strings]
+Maker="Y700 Community Test"
+Device="Y700 W1C PMK8550 shared button IRQ (desktop test)"

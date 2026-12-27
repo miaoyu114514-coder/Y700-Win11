@@ -2,7 +2,7 @@
 
 ## 验证 Release
 
-将五个 ZIP 和 `SHA256SUMS.txt` 放在单独目录。在该目录使用 `sha256sum -c SHA256SUMS.txt`，或在 Windows PowerShell 中执行以下命令。
+分别使用各 Release 随附的 `SHA256SUMS.txt`。12 月 27 日的校验清单只覆盖本次更新的五个 ZIP，[12 月 26 日清单](https://github.com/miaoyu114514-coder/Y700-Win11/releases/download/auxos-dp-20261226/SHA256SUMS.txt) 对应旧驱动及未更换的启动和基础依赖。将同一版本的五个 ZIP 和校验清单放在单独目录。在该目录使用 `sha256sum -c SHA256SUMS.txt`，或在 Windows PowerShell 中执行以下命令。
 
 ```powershell
 Get-Content .\SHA256SUMS.txt | ForEach-Object {
@@ -34,6 +34,22 @@ Get-Content .\SHA256SUMS.txt | ForEach-Object {
 | 当前 TrEE | `.\adsp\tree8\build.ps1` |
 
 `drivers/` 中的公共头文件和触控协议仍被引用。`wifi/`、`cpu/`、`gpu/`、`display_kmdod/`、`backlight_bridge/` 和 `battery/` 保留早期实验路径，个别模块需要单独的上游工程及固件。当前 AuxOS 使用 Release 中的 Qualcomm 显示和 WLAN 组件。USB 和面板探针只供开发分析。
+
+## 12 月 27 日新增模块
+
+蓝牙 ROOT 0.1.0.4 和侧键 0.1.0.3 的 INF 已与发布包版本对齐。`keys/compile.sh` 启用 `Y700_WAKE_GUARD`。单独编译侧键时自带的早期背光与当前版本不同，当前背光请使用上表 r3 路径。`wake/build.ps1` 仍是历史 W1 组合构建入口，不能用于生成 W1C 或 W2。
+
+| 目标 | 入口 |
+| --- | --- |
+| 侧键、蓝牙与中断模拟 | `bash wake/test.sh --host-only` |
+| W1 侧键和两种蓝牙传输的 ARM64 目标文件 | `bash wake/compile.sh compile-only` |
+| 亮屏共享中断 W1C | `bash wake/compile.sh shared-only` 或 `.\wake\install-power\Build-Shared.ps1` |
+| S0 待机实验 W2 | `bash wake/compile.sh standby-only` 或 `.\wake\install-power\Build-Standby.ps1` |
+| 显示驱动及监听服务 | `.\display_dsi\r5\build.ps1`、`.\display_dsi\r5a\build-epoch2.ps1` |
+
+主机测试使用 GCC、G++、Python 3 和 iasl。ARM64 目标文件还需要 Clang 和 WDK。W1C 和 W2 的 PowerShell 脚本分别生成独立的新测试签名，需要 `cryptography`、`pefile` 和 WSL 中的 `osslsigncode`。原始 DSDT 验证可通过 `Y700_BOARD_INPUT` 指定含匹配 `DSDT.aml` 的目录，安装 acpiexec 后运行 `bash wake/test.sh`。完整历史审计脚本还依赖未公开的硬件记录和参考文件。
+
+r5A 验证使用 `capstone`、`pefile`、`unicorn` 及精确匹配的 .401。将原版显卡包的两个驱动目录置于 `out/y700-adreno830-401/`。设备部署、备份和本地测试私钥不随仓库提供。部分音频、面板诊断脚本仍限定原验证设备，公开副本改用摘要比对机名，并保留机型、签名和文件校验。
 
 ## 可在主机运行的测试
 

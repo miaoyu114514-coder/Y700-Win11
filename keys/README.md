@@ -1,5 +1,7 @@
 # TB322FU 侧键 · AuxiliaryOS
 
+> 2026-12-26 更新。本机已启用 Y700Keys 0.1.0.3，搭配 Y700AuxBright 1.0.0.3。详见 [W1C 亮屏共享中断测试](../wake/install-power/Shared.md)。以下为早期版本说明，最新下载以[仓库首页](../README.md)为准。
+
 适用于本项目的 Lenovo Legion Y700 Gen 4、SM8750、ARM64 Windows。驱动包见 Y700-AuxOS-Keys-0102.zip。与音频驱动独立。
 
 ## 设计

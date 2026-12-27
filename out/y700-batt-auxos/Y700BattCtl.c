@@ -472,8 +472,18 @@ static int printStatus(void)
         outStr(" id="); outHex64(d.dpFsaId);
         outStr(" sel="); outHex64(d.dpFsaSel);
         outStr(" en="); outHex64(d.dpFsaEn);
+        if (d.version >= 0x2026122Du) {
+            outStr(" st07="); outHex64(d.dpFsaSt07);
+            outStr(" fn12="); outHex64(d.dpFsaFn12);
+        }
         outStr(" gpio52="); outHex64(d.dpFsaGpioCtl[0]);
         outStr(" gpio53="); outHex64(d.dpFsaGpioCtl[1]);
+        if (d.version >= 0x2026122Eu) {
+            outStr(" | C2_FSA: ok="); outI64(d.subFsaOk);
+            outStr(" id="); outHex64(d.subFsaId);
+            outStr(" sel="); outHex64(d.subFsaSel);
+            outStr(" en="); outHex64(d.subFsaEn);
+        }
         outStr("\r\n");
         outStr("DP QMP PHY  : map="); outI64(d.dpQmpMapOk);
         outStr(" clks="); outI64(d.dpGccClksOk);
@@ -485,6 +495,47 @@ static int printStatus(void)
         outStr(" | usb2Clk="); outHex64(d.dpUsbClkBefore);
         outStr("->"); outHex64(d.dpUsbClkAfter);
         outStr(" st="); outHex64((uint32_t)d.dpUsbClkStatus);
+        outStr("\r\n");
+    }
+    if (d.version >= 0x2026122Cu) {
+        outStr("eUSB2 PTN   : ok="); outI64(d.eusbPtnOk);
+        outStr(" mode="); outStr(d.eusbPtnMode ? "MANUAL" : "AUTO");
+        outStr(" tunes="); outI64(d.eusbTunes);
+        outStr(" [02]="); outHex64(d.eusbPtn02);
+        outStr(" [08]="); outHex64(d.eusbPtn08);
+        outStr(" [0A]="); outHex64(d.eusbPtn0A);
+        outStr(" [0F]="); outHex64(d.eusbPtn0F);
+        outStr(" [10]="); outHex64(d.eusbPtn10);
+        outStr("\r\n");
+        outStr("DWC3 Host   : ok="); outI64(d.dwc3HostOk);
+        outStr(" tunes="); outI64(d.dwc3HostTunes);
+        if (d.version >= 0x2026122Eu) {
+            outStr(" lpm="); outI64(d.dwc3LpmMode);
+            outStr(" U2CFG="); outHex64(d.dwc3Usb2Cfg);
+            outStr(" GU2="); outHex64(d.dwc3Guctl2);
+        }
+        outStr(" P1="); outHex64(d.dwc3Portsc1);
+        outStr(" P2="); outHex64(d.dwc3Portsc2);
+        outStr(" GU1="); outHex64(d.dwc3Guctl1);
+        outStr(" GU3="); outHex64(d.dwc3Guctl3);
+        outStr(" D010="); outHex64(d.dwc3D010);
+        outStr("\r\n");
+    }
+    if (d.version >= 0x2026122Du) {
+        outStr("M31 HS PHY  : ok="); outI64(d.m31Ok);
+        outStr(" mode="); outStr(d.m31Mode ? "UEFI" : "ANDROID");
+        outStr(" inits="); outI64(d.m31Inits);
+        outStr(" refEn="); outHex64(d.tcsrUsb2En);
+        outStr(" bcr="); outHex64(d.qusb2Bcr);
+        if (d.version >= 0x2026122Eu) {
+            outStr(" [00]="); outHex64(d.m31R00);
+        }
+        outStr(" [3C]="); outHex64(d.m31R3c);
+        outStr(" [50]="); outHex64(d.m31R50);
+        outStr(" [54]="); outHex64(d.m31R54);
+        outStr(" [64]="); outHex64(d.m31R64);
+        outStr(" [B8]="); outHex64(d.m31RB8);
+        outStr(" [17C]="); outHex64(d.m31R17c);
         outStr("\r\n");
     }
 
@@ -614,8 +665,30 @@ int mainCRTStartup(void)
         if (CompareStringOrdinal(argv[2], -1, L"auto", -1, TRUE) == CSTR_EQUAL) m = 0;
         else m = parseU32(argv[2]);
         rc = sendCmd(Y700BattCmdSetUsbMux, m, 0, 0);
+    } else if (CompareStringOrdinal(argv[1], -1, L"eusb", -1, TRUE) == CSTR_EQUAL && argc >= 3) {
+        if (CompareStringOrdinal(argv[2], -1, L"auto", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 0, 0, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"sync", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 2, 0, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"m31android", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 3, 0, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"m31uefi", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 3, 1, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"fsareset", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 4, 0, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"l1quirk", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 5, 0, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"nolpm", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 5, 1, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"susphy", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 5, 2, 0);
+        } else if (CompareStringOrdinal(argv[2], -1, L"slpm", -1, TRUE) == CSTR_EQUAL) {
+            rc = sendCmd(Y700BattCmdSetEusb, 5, 3, 0);
+        } else {
+            rc = sendCmd(Y700BattCmdSetEusb, 1, parseU32(argv[2]), 0);
+        }
     } else {
-        outStr("Usage: Y700BattCtl.exe [status | install <inf> | stage <inf> | refresh | rearm | bypass <0|1> | limit <0|55..100> | mux <auto|1|2> | rawget <op> <prop> | rawset <op> <prop> <val>]\r\n");
+        outStr("Usage: Y700BattCtl.exe [status | install <inf> | stage <inf> | refresh | rearm | bypass <0|1> | limit <0|55..100> | mux <auto|1|2> | eusb <auto|sync|m31android|m31uefi|fsareset|l1quirk|nolpm|susphy|slpm|0xNN> | rawget <op> <prop> | rawset <op> <prop> <val>]\r\n");
         rc = 1;
     }
 

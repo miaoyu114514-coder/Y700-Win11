@@ -20,5 +20,5 @@ lld-link /nodefaultlib /machine:arm64 /brepro /dynamicbase /nxcompat /opt:ref /o
 kernel=(-DKERNEL -D_KERNEL_MODE -DKMDF_VERSION_MAJOR=1 -DKMDF_VERSION_MINOR=33 -Xclang -cfguard -funwind-tables
   -fstack-protector-strong -isystem "$inc/km" -isystem "$kit/Include/wdf/kmdf/1.33" -DACX_VERSION_MAJOR=1 -DACX_VERSION_MINOR=1
   -isystem "$inc/km/acx/km/1.1" -isystem "$inc/um")
-clang "${flags[@]}" "${kernel[@]}" -c keys/keys.c -o "$w/keys.obj"
+clang "${flags[@]}" "${kernel[@]}" -DY700_WAKE_GUARD=1 -c keys/keys.c -o "$w/keys.obj"
 clang "${flags[@]}" "${kernel[@]}" -Wno-unused-function -c keys/bright/Y700AuxBright.c -o "$w/bright.obj"

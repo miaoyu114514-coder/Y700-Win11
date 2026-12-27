@@ -22,8 +22,16 @@ if($Mode -eq 'Off'){
         if($Mode -ne 'Observe' -and ($r.Seen -ne 7 -or !$r.Ready -or $r.Stable)){throw 'Observe all three press/release pairs and release buttons first'}
         if($Mode -in 'Buttons','Keep'){
             $bright=Get-PnpDevice -InstanceId 'ROOT\Y700BRIGHT\0000'
-            if($bright.Status -ne 'OK' -or $bright.Service -ne 'Y700AuxBright' -or
-               (Get-PnpDeviceProperty -InstanceId $bright.InstanceId -KeyName DEVPKEY_Device_DriverVersion).Data -ne '1.0.0.2'){throw 'Paired backlight driver required'}
+            if($bright.Status -ne 'OK' -or $bright.Service -ne 'Y700AuxBright'){throw 'Paired backlight driver required'}
+            $version=(Get-PnpDeviceProperty -InstanceId $bright.InstanceId -KeyName DEVPKEY_Device_DriverVersion).Data
+            if($version -eq '1.0.0.3'){
+                # R3 retains the private SAFE/TOGGLE ABI. Accept only the tested image.
+                $lamp=Get-CimInstance Win32_SystemDriver -Filter "Name='Y700AuxBright'"
+                if($lamp.State -ne 'Running' -or
+                   (Get-FileHash -LiteralPath $lamp.PathName).Hash -ne '7C62C81471ADA19975B1C6FA0FE959FBCC18DDCD0674E38E266C6F16EAD4C914'){
+                    throw 'Unexpected R3 backlight driver'
+                }
+            }elseif($version -ne '1.0.0.2'){throw 'Paired backlight driver required'}
         }
         if($Mode -eq 'Keep'){
             if($r.Mode -ne 3 -or $r.Reports -lt 4 -or $r.Toggles -lt 2 -or $r.LampStatus -or $r.LastBlank){throw 'Check volume and backlight off/on first'}

@@ -4,6 +4,9 @@
 #include <wdf.h>
 #include <vhf.h>
 #include "buttons.h"
+#ifdef Y700_WAKE_GUARD
+#include "screen_guard.h"
+#endif
 #define CHECK(x) do{NTSTATUS st_=(x);if(!NT_SUCCESS(st_))return st_;}while(0)
 static NTSTATUS put(PCWSTR field,ULONG value,BOOLEAN flush){
     WDFKEY k;UNICODE_STRING n;RtlInitUnicodeString(&n,field);
@@ -38,8 +41,29 @@ typedef struct {
     ULONG nextCheck,nextLog,started;
     BOOLEAN blocked,daily,arming;
     UCHAR pon,gpio,volume,power;
+#ifdef Y700_WAKE_GUARD
+    PVOID displayCallback;
+    volatile LONG displayState;
+    uint32_t sampledState;
+#endif
 } Keys;
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(Keys,keysOf)
+#ifdef Y700_WAKE_GUARD
+static const GUID screenGuid={0x6fe69556,0x704a,0x47a0,{0x8f,0x24,0xc2,0x8d,0x93,0x6f,0xda,0x47}};
+static NTSTATUS screenChange(LPCGUID id,PVOID value,ULONG size,PVOID context){
+    Keys *k=context;
+    if(!value||size!=sizeof(ULONG)||!IsEqualGUID(id,&screenGuid))return STATUS_SUCCESS;
+    ULONG state;RtlCopyMemory(&state,value,sizeof(state));
+    LONG old,next;
+    do{
+        old=InterlockedCompareExchange(&k->displayState,0,0);
+        next=(LONG)screenTransition((uint32_t)old,state);
+    }while(InterlockedCompareExchange(&k->displayState,next,old)!=old);
+    if(next!=old&&InterlockedCompareExchange(&k->running,0,0))
+        WdfTimerStart(k->timer,WDF_REL_TIMEOUT_IN_MS(15));
+    return STATUS_SUCCESS;
+}
+#endif
 #define DAILY_VERSION 0x70010002u
 static void snapshot(Keys *k){
     logValue(L"Pon",k->pon);logValue(L"Gpio",k->gpio);
@@ -94,8 +118,22 @@ static NTSTATUS updateMode(Keys *k,WDFDEVICE dev,ULONG now){
     logValue(L"Step",14);snapshot(k);return STATUS_SUCCESS;
 }
 static NTSTATUS pollButtons(Keys *k,ULONG now){
+#ifdef Y700_WAKE_GUARD
+    uint32_t epoch=(uint32_t)InterlockedCompareExchange(&k->displayState,0,0);
+    unsigned action=screenPoll(&k->sampledState,epoch);
+    if(action&ScreenReset){
+        // Discard any pre-sleep press. The existing startup filter then needs
+        // five released samples before it can emit another button action.
+        resetInput(k);
+        logValue(L"WkScreenEpoch",epoch);
+    }
+    if(!(action&ScreenSample))return STATUS_SUCCESS;
+#endif
     UCHAR before=k->filter.stable,ready=k->filter.ready,activePower=k->power;
     CHECK(sampleKeys(&k->bus,&k->pon,&k->gpio));
+#ifdef Y700_WAKE_GUARD
+    if((uint32_t)InterlockedCompareExchange(&k->displayState,0,0)!=epoch)return STATUS_SUCCESS;
+#endif
     ++k->samples;
     advance(&k->filter,decode(k->pon,k->gpio),now,k->mode);
     unsigned changed=k->filter.stable^before;
@@ -114,6 +152,9 @@ static NTSTATUS pollButtons(Keys *k,ULONG now){
         Diagnostics reply={0};
         WDFDEVICE dev=(WDFDEVICE)WdfObjectContextGetObject(k);
         BOOLEAN permanent=k->daily||get(k->gate,L"Confirmed",0)==DAILY_VERSION;
+#ifdef Y700_WAKE_GUARD
+        if((uint32_t)InterlockedCompareExchange(&k->displayState,0,0)!=epoch)return STATUS_SUCCESS;
+#endif
         NTSTATUS rc=switchBacklight(dev,permanent?Y_BLANK_TOGGLE:Y_BLANK_SAFE,&reply);
         if(NT_SUCCESS(rc))k->toggles++;
         logValue(L"LampStatus",rc);logValue(L"LampResult",reply.result);
@@ -137,6 +178,15 @@ static NTSTATUS pollButtons(Keys *k,ULONG now){
 static void poll(WDFTIMER timer){
     WDFDEVICE dev=(WDFDEVICE)WdfTimerGetParentObject(timer);Keys *k=keysOf(dev);
     if(!k->running||k->blocked)return;
+#ifdef Y700_WAKE_GUARD
+    // No recurring 14 ms timer or SPMI polling in a real display-off epoch.
+    // screenChange schedules the next tick when Windows turns the display on.
+    uint32_t epoch=(uint32_t)InterlockedCompareExchange(&k->displayState,0,0);
+    if(epoch&1u){
+        if(screenPoll(&k->sampledState,epoch)&ScreenReset)resetInput(k);
+        return;
+    }
+#endif
     ULONG now=(ULONG)(KeQueryInterruptTime()/10000);
     NTSTATUS rc=STATUS_SUCCESS;
     if(!k->nextCheck||(LONG)(now-k->nextCheck)>=0){
@@ -173,6 +223,12 @@ static NTSTATUS prepare(WDFDEVICE dev,WDFCMRESLIST raw,WDFCMRESLIST translated){
     cfg.VendorID=0x1209;cfg.ProductID=0x7004;cfg.VersionNumber=1;
     CHECK(VhfCreate(&cfg,&k->hid));
     CHECK(VhfStart(k->hid));
+#ifdef Y700_WAKE_GUARD
+    k->displayState=0;k->sampledState=0;
+    CHECK(PoRegisterPowerSettingCallback(WdfDeviceWdmGetDeviceObject(dev),
+          &screenGuid,screenChange,k,&k->displayCallback));
+    logValue(L"WkGuardVersion",0x57310001u);
+#endif
     logValue(L"Step",2);snapshot(k);return STATUS_SUCCESS;
 }
 static NTSTATUS enter(WDFDEVICE dev,WDF_POWER_DEVICE_STATE from){
@@ -185,6 +241,10 @@ static NTSTATUS leave(WDFDEVICE dev,WDF_POWER_DEVICE_STATE to){
 }
 static NTSTATUS release(WDFDEVICE dev,WDFCMRESLIST translated){
     (void)translated;Keys *k=keysOf(dev);
+#ifdef Y700_WAKE_GUARD
+    if(k->displayCallback){PoUnregisterPowerSettingCallback(k->displayCallback);k->displayCallback=NULL;}
+    WdfTimerStop(k->timer,TRUE);
+#endif
     if(k->hid){VhfDelete(k->hid,TRUE);k->hid=NULL;}
     if(k->gate){WdfRegistryClose(k->gate);k->gate=NULL;}
     return STATUS_SUCCESS;

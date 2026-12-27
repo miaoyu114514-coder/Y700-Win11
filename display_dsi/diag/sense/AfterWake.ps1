@@ -4,7 +4,7 @@ param([switch]$SampleAfterWake,[long]$LastPreSleep=0)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $probe=Join-Path $PSScriptRoot 'Probe.ps1'
-if ((Get-FileHash -LiteralPath $probe).Hash -ne '62312C8E849DDFDBEA137F04FB4E7DA225896FCCCACD4E4A141A532554F309A3'){throw 'Unexpected base script'}
+if ((Get-FileHash -LiteralPath $probe).Hash -ne '2E27521E817086DA5CA7B15B9143BB4B446358EDD4FEEA08ABC7FB21C71D4975'){throw 'Unexpected base script'}
 # Import the verified read-only status checks without running the baseline action.
 . $probe -Action Status -ExpectedBoot 12734 -ExpectedHash '369F7B9CE54260B8301E489DCAFFB3FB787852DA5DEDBF375A29E67D11315B56' | Out-Null
 Assert-Identity

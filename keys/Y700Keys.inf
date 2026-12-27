@@ -4,7 +4,7 @@ Class=System
 ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider=%Maker%
 CatalogFile=y700keys.cat
-DriverVer=12/25/2026,0.1.0.2
+DriverVer=12/26/2026,0.1.0.3
 PnpLockdown=1
 
 [Manufacturer]
@@ -53,4 +53,4 @@ KmdfLibraryVersion=1.33
 
 [Strings]
 Maker="Y700 Community Test"
-Desc="Y700 TB322FU Side Buttons (AuxiliaryOS)"
+Desc="Y700 TB322FU Side Buttons (AuxiliaryOS W1 guard)"
