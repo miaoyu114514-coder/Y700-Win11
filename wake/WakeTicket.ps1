@@ -34,6 +34,16 @@ if((Get-ItemPropertyValue 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS' SystemProduct
 $machine=[Microsoft.Win32.Registry]::LocalMachine
 $volatile='HARDWARE\Y700WakeW1'
 $isPower=$Source -eq 'Power'
+if($isPower){
+    $ponVersion=(Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\Y7Pon\Parameters' -ErrorAction SilentlyContinue).WkVersion
+    if($ponVersion -ge 0x0200){
+        if($Step -ne 'Status' -or $Reserve){throw 'W2 does not use W1 tickets. Use the standalone W2 tools.'}
+        $w2Reader=Join-Path $PSScriptRoot 'install-power\Read-Standby.ps1'
+        if(Test-Path -LiteralPath $w2Reader){& $w2Reader}
+        else{'W2 uses HARDWARE\Y700WakeW2. Use Read-Standby.ps1 for status.'}
+        return
+    }
+}
 $id=if($isPower){'ACPI\Y7WK0002\0'}else{'ACPI\Y7WK0001\0'}
 $target=Get-PnpDevice -PresentOnly -InstanceId $id -ErrorAction SilentlyContinue
 $old=$machine.OpenSubKey($volatile)
